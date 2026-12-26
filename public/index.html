@@ -981,6 +981,21 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
           <span class="sec-note" id="budgetMeta">자동 합산</span>
         </div>
         <div id="budgetBreakdown"></div>
+        <div style="margin-top:12px;padding:10px 12px;border-radius:12px;background:#F4F8FD;border:1px solid var(--card-border);">
+          <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:6px;">지출 문구 붙여넣기로 자동 채우기</div>
+          <div style="display:flex;gap:6px;">
+            <input class="field" id="localPasteInput" type="text" placeholder="예: 이치란 라멘 14,500원 (붙여넣으면 자동 입력)" style="margin:0;flex:1;min-width:0;font-size:13px;">
+            <button class="btn-soft" id="btnParseBudget" type="button" style="flex-shrink:0;min-height:42px;padding:0 11px;font-size:12px;background:#FFFFFF;border:1px solid var(--card-border);">채우기</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+            <button type="button" class="btn-soft" data-bg-chip="식비" style="min-height:28px;padding:0 9px;font-size:11.5px;background:#FFFFFF;border:1px solid var(--card-border);">식비</button>
+            <button type="button" class="btn-soft" data-bg-chip="교통" style="min-height:28px;padding:0 9px;font-size:11.5px;background:#FFFFFF;border:1px solid var(--card-border);">교통</button>
+            <button type="button" class="btn-soft" data-bg-chip="카페" style="min-height:28px;padding:0 9px;font-size:11.5px;background:#FFFFFF;border:1px solid var(--card-border);">카페</button>
+            <button type="button" class="btn-soft" data-bg-chip="쇼핑" style="min-height:28px;padding:0 9px;font-size:11.5px;background:#FFFFFF;border:1px solid var(--card-border);">쇼핑</button>
+            <button type="button" class="btn-soft" data-bg-chip="입장료" style="min-height:28px;padding:0 9px;font-size:11.5px;background:#FFFFFF;border:1px solid var(--card-border);">입장료</button>
+          </div>
+          <div id="budgetParseHint" style="font-size:11.5px;color:var(--quiet);margin-top:6px;">채워진 값만 확인하고 틀린 부분만 고쳐서 <strong>추가</strong>를 눌러 주세요.</div>
+        </div>
         <div class="budget-input-row">
           <input class="field" id="localLabelInput" type="text" placeholder="현지 항목 (예: 식비·교통·eSIM)">
           <input class="field" id="localAmtInput" type="number" inputmode="numeric" placeholder="금액(원)" style="max-width:128px;">
@@ -2434,7 +2449,58 @@ document.getElementById('btnSaveHotel').addEventListener('click', () => {
   renderBudget();
 });
 
-// Wire Add Budget Item
+// Wire Add Budget Item (paste auto-fill + quick chips)
+function parseBudgetText(rawText) {
+  const raw = String(rawText || '').trim();
+  const hint = document.getElementById('budgetParseHint');
+  if (!raw) return;
+  // Remove common SMS/card headers & noise
+  let cleaned = raw
+    .replace(/\[Web발신\]|\[국외승인\]|\[해외승인\]/gi, ' ')
+    .replace(/\b\d{1,2}\/\d{1,2}\b|\b\d{1,2}:\d{2}\b/g, ' ')
+    .replace(/(일시불|할부|\d+개월|승인|취소|누적|잔액|결제|카드|원화|해외)/g, ' ')
+    .trim();
+  // Match amount: prefer numbers with '원' or commas, else largest >= 100 number
+  let amt = 0;
+  let amtToken = '';
+  const wonMatches = [...cleaned.matchAll(/(\d{1,3}(?:,\d{3})+|\d+)\s*원/g)];
+  if (wonMatches.length) {
+    amtToken = wonMatches[0][0];
+    amt = Number(wonMatches[0][1].replace(/,/g, '')) || 0;
+  } else {
+    const numMatches = [...cleaned.matchAll(/(\d{1,3}(?:,\d{3})+|\d{3,})/g)];
+    if (numMatches.length) {
+      let best = numMatches[0];
+      for (const m of numMatches) {
+        if (Number(m[1].replace(/,/g, '')) > Number(best[1].replace(/,/g, ''))) best = m;
+      }
+      amtToken = best[0];
+      amt = Number(best[1].replace(/,/g, '')) || 0;
+    }
+  }
+  const label = cleaned.replace(amtToken, ' ').replace(/[()\[\]:·\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (label) document.getElementById('localLabelInput').value = label.slice(0, 30);
+  if (amt > 0) document.getElementById('localAmtInput').value = String(amt);
+  if (hint) {
+    hint.textContent = (label || amt > 0)
+      ? `자동 입력됨: ${label || '(항목명 확인)'} / ${amt > 0 ? amt.toLocaleString('ko-KR') + '원' : '(금액 확인)'} — 수정 후 추가해 주세요.`
+      : '금액이나 항목명을 찾지 못했어요. 직접 확인해 입력해 주세요.';
+  }
+}
+
+document.getElementById('btnParseBudget').addEventListener('click', () => {
+  parseBudgetText(document.getElementById('localPasteInput').value);
+});
+document.getElementById('localPasteInput').addEventListener('paste', () => {
+  setTimeout(() => parseBudgetText(document.getElementById('localPasteInput').value), 20);
+});
+document.querySelectorAll('[data-bg-chip]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.getElementById('localLabelInput').value = btn.dataset.bgChip;
+    document.getElementById('localAmtInput').focus();
+  });
+});
+
 document.getElementById('btnAddBudget').addEventListener('click', () => {
   const trip = getTrip();
   const label = document.getElementById('localLabelInput').value.trim();
@@ -2443,8 +2509,11 @@ document.getElementById('btnAddBudget').addEventListener('click', () => {
   const list = getBudgetItems(trip).slice();
   list.push({ id: 'b_' + Date.now(), label, amt });
   writeJSON(`tp:budget:${trip.id}`, list);
+  document.getElementById('localPasteInput').value = '';
   document.getElementById('localLabelInput').value = '';
   document.getElementById('localAmtInput').value = '';
+  const hint = document.getElementById('budgetParseHint');
+  if (hint) hint.innerHTML = '채워진 값만 확인하고 틀린 부분만 고쳐서 <strong>추가</strong>를 눌러 주세요.';
   renderBudget();
   renderSummary();
 });
