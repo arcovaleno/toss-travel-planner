@@ -908,7 +908,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
     <div class="card">
       <div class="sec-head">
-        <h2 class="sec-title"><span style="display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#E11D48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/></svg></span>추천 맛집</h2>
+        <h2 class="sec-title"><span style="display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#E11D48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/></svg></span>주변 맛집 찾기</h2>
         <span class="sec-note" id="foodNote">Google 지도 평점 기준</span>
       </div>
       <div class="list" id="foodList"></div>
@@ -1010,7 +1010,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
       </div>
       <div>
         <label class="field-label" for="ntOutTo">가는 편 도착</label>
-        <input class="field" id="ntOutTo" list="airportList" type="text" placeholder="예: 후쿠오카 (FUK)">
+        <input class="field" id="ntOutTo" list="airportList" type="text" placeholder="도시 검색 또는 직접 입력">
       </div>
     </div>
     <div class="field-grid">
@@ -1165,6 +1165,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
           <option value="마이리얼트립">마이리얼트립</option>
           <option value="직접입력">직접입력</option>
         </select>
+      </div>
+    </div>
+    <div class="field-grid">
+      <div>
+        <label class="field-label" for="htNights">숙박 일수(박)</label>
+        <input class="field" id="htNights" type="number" min="1" value="1">
+      </div>
+      <div>
+        <label class="field-label" for="htStayDays">머무는 일정 (예: Day 1~2)</label>
+        <input class="field" id="htStayDays" type="text" placeholder="예: Day 1~2">
       </div>
     </div>
     <label class="field-label">옵션 빠른 선택 (눌러서 추가)</label>
@@ -1361,12 +1371,18 @@ function isChecked(tripId, chkId) {
 }
 function getSelection(trip) {
   const fls = getFlights(trip);
+  const hts = getHotels(trip);
+  const raw = readJSON(`tp:sel:${trip.id}`, {});
   const def = {
     flightId: fls[0] ? fls[0].id : '',
-    hotelId: (getHotels(trip)[0]) ? getHotels(trip)[0].id : '',
+    hotelId: hts[0] ? hts[0].id : '',
     status: trip.status || 'planning'
   };
-  return { ...def, ...readJSON(`tp:sel:${trip.id}`, {}) };
+  const merged = { ...def, ...raw };
+  if (!Array.isArray(merged.hotelIds)) {
+    merged.hotelIds = merged.hotelId ? [merged.hotelId] : [];
+  }
+  return merged;
 }
 
 function dDayText(dateStr) {
@@ -1384,12 +1400,17 @@ function calcTotals(trip) {
   const sel = getSelection(trip);
   const flight = getFlights(trip).find(f => f.id === sel.flightId) || null;
   const hotels = getHotels(trip);
-  const hotel = hotels.find(h => h.id === sel.hotelId) || null;
+  const selectedHotels = hotels.filter(h => (sel.hotelIds || []).includes(h.id));
+  const hotel = selectedHotels[0] || null;
   const local = getBudgetItems(trip);
   const flightTotal = flight ? flight.price * (trip.people || 1) : 0;
-  const hotelTotal = hotel ? hotel.price * (trip.nights || 1) : 0;
+  const totalSelectedNights = selectedHotels.reduce((s, h) => s + (Number(h.nights) || (selectedHotels.length === 1 ? (trip.nights || 1) : 1)), 0);
+  const hotelTotal = selectedHotels.reduce((s, h) => {
+    const n = Number(h.nights) || (selectedHotels.length === 1 ? (trip.nights || 1) : 1);
+    return s + (Number(h.price) || 0) * n;
+  }, 0);
   const localTotal = local.reduce((s, x) => s + (Number(x.amt) || 0), 0);
-  return { sel, flight, hotel, local, flightTotal, hotelTotal, localTotal, grand: flightTotal + hotelTotal + localTotal };
+  return { sel, flight, hotel, selectedHotels, totalSelectedNights, local, flightTotal, hotelTotal, localTotal, grand: flightTotal + hotelTotal + localTotal };
 }
 
 function renderTripStrip() {
@@ -1430,7 +1451,7 @@ function renderSummary() {
     </div>
     <div class="hero-stats">
       <div class="hero-stat"><div class="k">항공</div><div class="v">${tot.flight ? won(tot.flightTotal) + '원' : '미선택'}</div></div>
-      <div class="hero-stat"><div class="k">숙소 ${trip.nights || 1}박</div><div class="v">${tot.hotel ? won(tot.hotelTotal) + '원' : '미선택'}</div></div>
+      <div class="hero-stat"><div class="k">숙소 ${tot.selectedHotels.length > 1 ? `${tot.selectedHotels.length}곳 · ${tot.totalSelectedNights}박` : `${tot.totalSelectedNights || trip.nights || 1}박`}</div><div class="v">${tot.selectedHotels.length ? won(tot.hotelTotal) + '원' : '미선택'}</div></div>
       <div class="hero-stat"><div class="k">현지 예산</div><div class="v">${won(tot.localTotal)}원</div></div>
     </div>
   `;
@@ -1452,10 +1473,10 @@ function renderSummary() {
     </button>
     <button type="button" class="row" data-goto="picks">
       <div class="row-main">
-        <div class="row-title">${tot.hotel ? esc(tot.hotel.name) : '숙소를 선택해 주세요'}</div>
-        <div class="sub">${tot.hotel ? `${esc(tot.hotel.site)} · ${esc(tot.hotel.note)}` : '항공·숙소 탭에서 후보 비교'}</div>
+        <div class="row-title">${tot.selectedHotels.length ? esc(tot.selectedHotels.map(h => h.name).join(' + ')) : '숙소를 선택해 주세요'}</div>
+        <div class="sub">${tot.selectedHotels.length ? esc(tot.selectedHotels.map(h => `${h.stayDays ? h.stayDays + ' ' : ''}${h.nights || (tot.selectedHotels.length === 1 ? (trip.nights || 1) : 1)}박`).join(' · ')) : '항공·숙소 탭에서 후보 비교 (여러 곳 동시 선택 가능)'}</div>
       </div>
-      <div class="row-right"><div class="price">${tot.hotel ? won(tot.hotelTotal) + '원' : '-'}</div></div>
+      <div class="row-right"><div class="price">${tot.selectedHotels.length ? won(tot.hotelTotal) + '원' : '-'}</div></div>
     </button>
   `;
   selEl.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.goto)));
@@ -1618,7 +1639,7 @@ function renderFoods(trip) {
   const foods = trip.foods || [];
   if (!foods.length) {
     const qFood = encodeURIComponent(`${trip.city || ''} 맛집`);
-    fEl.innerHTML = `<div class="empty-note">이 여행지의 기본 추천 맛집이 아직 없어요.<br>아래 버튼으로 구글 지도에서 바로 찾아보세요.<div style="margin-top:10px;"><a class="btn-soft" href="https://www.google.com/maps/search/?api=1&query=${qFood}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;text-decoration:none;min-height:38px;padding:0 14px;font-size:13px;">구글 지도에서 ${esc(trip.city || '')} 맛집 찾기 ↗</a></div></div>`;
+    fEl.innerHTML = `<div class="empty-note">아래 버튼으로 구글 지도에서 <strong>${esc(trip.city || '')}</strong> 주변 맛집을 바로 찾아보세요.<div style="margin-top:10px;"><a class="btn-soft" href="https://www.google.com/maps/search/?api=1&query=${qFood}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;text-decoration:none;min-height:38px;padding:0 14px;font-size:13px;">구글 지도에서 ${esc(trip.city || '')} 맛집 찾기 ↗</a></div></div>`;
     return;
   }
   fEl.innerHTML = foods.map((f, idx) => `
@@ -1678,14 +1699,19 @@ function renderPicks() {
   const fEl = document.getElementById('flightList');
   const flights = getFlights(trip);
   fEl.innerHTML = flights.length ? flights.map(f => `
-    <button type="button" class="row ${f.id === sel.flightId ? 'selected' : ''}" data-pick-flight="${f.id}">
-      <div class="row-main">
-        <div class="row-title">${esc(f.airline)}</div>
-        <div class="sub">${esc(f.site)} · ${esc(f.time)}</div>
-        <div class="sub">${esc(f.note || '')}</div>
+    <div class="row ${f.id === sel.flightId ? 'selected' : ''}" data-pick-flight="${f.id}" role="button" tabindex="0" style="align-items:flex-start;padding-right:8px;">
+      <div class="row-main" style="white-space:normal;word-break:keep-all;">
+        <div class="row-title" style="white-space:normal;">${esc(f.airline)} ${f.id === sel.flightId ? '<span class="badge ok" style="margin-left:4px;font-size:10px;">선택됨</span>' : ''}</div>
+        <div class="sub" style="white-space:normal;margin-top:2px;">예약처: ${esc(f.site || '미입력')} · 시간: ${esc(f.time || '미입력')}</div>
+        ${f.note ? `<div class="sub" style="white-space:normal;color:var(--text);margin-top:2px;">${esc(f.note)}</div>` : ''}
       </div>
-      <div class="row-right"><div class="price">${won(f.price)}원</div></div>
-    </button>
+      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+        <div class="row-right"><div class="price">${won(f.price)}원</div><div class="sub">1인 왕복</div></div>
+        <button type="button" class="del-btn" data-del-flight="${f.id}" aria-label="${esc(f.airline)} 삭제">
+          <svg class="glyph" style="width:16px;height:16px" aria-hidden="true"><use href="#glyph-trash"></use></svg>
+        </button>
+      </div>
+    </div>
   `).join('') : `<div class="empty-note">아직 비교된 항공편이 없어요.<br>아래 버튼으로 검색하거나 직접 추가해 보세요.</div>`;
 
   const fLinksEl = document.getElementById('flightSearchLinks');
@@ -1718,9 +1744,24 @@ function renderPicks() {
     `;
   }
 
-  fEl.querySelectorAll('[data-pick-flight]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      writeJSON(`tp:sel:${trip.id}`, { ...sel, flightId: btn.dataset.pickFlight });
+  fEl.querySelectorAll('[data-pick-flight]').forEach(row => {
+    row.addEventListener('click', e => {
+      if (e.target.closest('[data-del-flight]')) return;
+      writeJSON(`tp:sel:${trip.id}`, { ...sel, flightId: row.dataset.pickFlight });
+      renderPicks();
+      renderSummary();
+      renderBudget();
+    });
+  });
+  fEl.querySelectorAll('[data-del-flight]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const id = btn.dataset.delFlight;
+      const next = getFlights(trip).filter(f => f.id !== id);
+      writeJSON(`tp:flights:${trip.id}`, next);
+      if (sel.flightId === id) {
+        writeJSON(`tp:sel:${trip.id}`, { ...sel, flightId: next[0] ? next[0].id : '' });
+      }
       renderPicks();
       renderSummary();
       renderBudget();
@@ -1729,22 +1770,51 @@ function renderPicks() {
 
   const hEl = document.getElementById('hotelList');
   const hotels = getHotels(trip);
-  hEl.innerHTML = hotels.length ? hotels.map(h => `
-    <button type="button" class="row ${h.id === sel.hotelId ? 'selected' : ''}" data-pick-hotel="${h.id}">
-      <div class="row-main">
-        <div class="row-title">${esc(h.name)}</div>
-        <div class="sub">${esc(h.site)} · ${esc(h.note || '')}</div>
+  const selIds = Array.isArray(sel.hotelIds) ? sel.hotelIds : [];
+  hEl.innerHTML = hotels.length ? hotels.map(h => {
+    const isSel = selIds.includes(h.id);
+    const n = Number(h.nights) || (selIds.length === 1 && isSel ? (trip.nights || 1) : 1);
+    return `
+    <div class="row ${isSel ? 'selected' : ''}" data-pick-hotel="${h.id}" role="button" tabindex="0" style="align-items:flex-start;padding-right:8px;">
+      <div class="row-main" style="white-space:normal;word-break:keep-all;">
+        <div class="row-title" style="white-space:normal;">${esc(h.name)} ${isSel ? '<span class="badge ok" style="margin-left:4px;font-size:10px;">선택됨</span>' : ''}</div>
+        <div class="sub" style="white-space:normal;margin-top:2px;">${esc(h.site || '직접입력')}${h.stayDays ? ' · ' + esc(h.stayDays) : ''} · ${n}박 (합계 ${won((Number(h.price) || 0) * n)}원)</div>
+        ${h.note ? `<div class="sub" style="white-space:normal;color:var(--text);margin-top:2px;">${esc(h.note)}</div>` : ''}
       </div>
-      <div class="row-right">
-        <div class="price">${won(h.price)}원</div>
-        <div class="sub">1박</div>
+      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+        <div class="row-right">
+          <div class="price">${won(h.price)}원</div>
+          <div class="sub">1박</div>
+        </div>
+        <button type="button" class="del-btn" data-del-hotel="${h.id}" aria-label="${esc(h.name)} 삭제">
+          <svg class="glyph" style="width:16px;height:16px" aria-hidden="true"><use href="#glyph-trash"></use></svg>
+        </button>
       </div>
-    </button>
-  `).join('') : `<div class="empty-note">숙소 후보가 아직 없어요. 아래 버튼으로 추가해 보세요.</div>`;
+    </div>`;
+  }).join('') : `<div class="empty-note">숙소 후보가 아직 없어요. 아래 버튼으로 추가해 보세요.</div>`;
 
-  hEl.querySelectorAll('[data-pick-hotel]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      writeJSON(`tp:sel:${trip.id}`, { ...sel, hotelId: btn.dataset.pickHotel });
+  hEl.querySelectorAll('[data-pick-hotel]').forEach(row => {
+    row.addEventListener('click', e => {
+      if (e.target.closest('[data-del-hotel]')) return;
+      const id = row.dataset.pickHotel;
+      const cur = Array.isArray(sel.hotelIds) ? sel.hotelIds.slice() : [];
+      const idx = cur.indexOf(id);
+      if (idx >= 0) cur.splice(idx, 1);
+      else cur.push(id);
+      writeJSON(`tp:sel:${trip.id}`, { ...sel, hotelIds: cur, hotelId: cur[0] || '' });
+      renderPicks();
+      renderSummary();
+      renderBudget();
+    });
+  });
+  hEl.querySelectorAll('[data-del-hotel]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const id = btn.dataset.delHotel;
+      const next = getHotels(trip).filter(h => h.id !== id);
+      writeJSON(`tp:hotels:${trip.id}`, next);
+      const nextIds = (sel.hotelIds || []).filter(x => x !== id);
+      writeJSON(`tp:sel:${trip.id}`, { ...sel, hotelIds: nextIds, hotelId: nextIds[0] || '' });
       renderPicks();
       renderSummary();
       renderBudget();
@@ -2093,16 +2163,22 @@ document.getElementById('btnSaveHotel').addEventListener('click', () => {
   const price = Number(document.getElementById('htPrice').value) || 0;
   if (!name || price <= 0) return;
   const site = document.getElementById('htSite').value;
+  const nights = Math.max(1, Number(document.getElementById('htNights').value) || 1);
+  const stayDays = document.getElementById('htStayDays').value.trim();
   const note = document.getElementById('htNote').value.trim();
   const list = getHotels(trip).slice();
   const id = 'h_' + Date.now();
-  list.push({ id, name, site, price, note });
+  list.push({ id, name, site, price, nights, stayDays, note });
   writeJSON(`tp:hotels:${trip.id}`, list);
   const sel = getSelection(trip);
-  writeJSON(`tp:sel:${trip.id}`, { ...sel, hotelId: id });
+  const curIds = Array.isArray(sel.hotelIds) ? sel.hotelIds.slice() : [];
+  if (!curIds.includes(id)) curIds.push(id);
+  writeJSON(`tp:sel:${trip.id}`, { ...sel, hotelIds: curIds, hotelId: curIds[0] || '' });
   document.getElementById('htPaste').value = '';
   document.getElementById('htName').value = '';
   document.getElementById('htPrice').value = '';
+  document.getElementById('htNights').value = '1';
+  document.getElementById('htStayDays').value = '';
   document.getElementById('htNote').value = '';
   closeSheet('sheetAddHotel');
   renderPicks();
