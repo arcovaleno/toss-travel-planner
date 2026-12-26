@@ -1743,8 +1743,9 @@ function renderPicks() {
         <div class="sub" style="white-space:normal;margin-top:2px;">예약처: ${esc(f.site || '미입력')} · 시간: ${esc(f.time || '미입력')}</div>
         ${f.note ? `<div class="sub" style="white-space:normal;color:var(--text);margin-top:2px;">${esc(f.note)}</div>` : ''}
       </div>
-      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+      <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
         <div class="row-right"><div class="price">${won(f.price)}원</div><div class="sub">1인 왕복</div></div>
+        <button type="button" class="btn-soft" data-edit-flight="${f.id}" style="min-height:30px;padding:0 8px;font-size:11px;">수정</button>
         <button type="button" class="del-btn" data-del-flight="${f.id}" aria-label="${esc(f.airline)} 삭제">
           <svg class="glyph" style="width:16px;height:16px" aria-hidden="true"><use href="#glyph-trash"></use></svg>
         </button>
@@ -1784,11 +1785,28 @@ function renderPicks() {
 
   fEl.querySelectorAll('[data-pick-flight]').forEach(row => {
     row.addEventListener('click', e => {
-      if (e.target.closest('[data-del-flight]')) return;
+      if (e.target.closest('[data-del-flight]') || e.target.closest('[data-edit-flight]')) return;
       writeJSON(`tp:sel:${trip.id}`, { ...sel, flightId: row.dataset.pickFlight });
       renderPicks();
       renderSummary();
       renderBudget();
+    });
+  });
+  fEl.querySelectorAll('[data-edit-flight]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const id = btn.dataset.editFlight;
+      const f = getFlights(trip).find(x => x.id === id);
+      if (!f) return;
+      editingFlightId = id;
+      document.getElementById('addFlightTitle').textContent = '항공편 후보 수정';
+      document.getElementById('flPaste').value = '';
+      document.getElementById('flAirline').value = f.airline || '';
+      document.getElementById('flSite').value = f.site || '네이버항공권';
+      document.getElementById('flPrice').value = String(f.price || '');
+      document.getElementById('flTime').value = f.time || '';
+      document.getElementById('flNote').value = f.note || '';
+      openSheet('sheetAddFlight');
     });
   });
   fEl.querySelectorAll('[data-del-flight]').forEach(btn => {
@@ -1797,10 +1815,13 @@ function renderPicks() {
       const id = btn.dataset.delFlight;
       const next = getFlights(trip).filter(f => f.id !== id);
       writeJSON(`tp:flights:${trip.id}`, next);
+      const nextStops = getStops(trip).filter(s => s.flightRef !== id);
+      writeJSON(`tp:stops:${trip.id}`, nextStops);
       if (sel.flightId === id) {
         writeJSON(`tp:sel:${trip.id}`, { ...sel, flightId: next[0] ? next[0].id : '' });
       }
       renderPicks();
+      renderPlan();
       renderSummary();
       renderBudget();
     });
@@ -1819,11 +1840,12 @@ function renderPicks() {
         <div class="sub" style="white-space:normal;margin-top:2px;">${esc(h.site || '직접입력')}${h.stayDays ? ' · ' + esc(h.stayDays) : ''} · ${n}박 (합계 ${won((Number(h.price) || 0) * n)}원)</div>
         ${h.note ? `<div class="sub" style="white-space:normal;color:var(--text);margin-top:2px;">${esc(h.note)}</div>` : ''}
       </div>
-      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+      <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
         <div class="row-right">
           <div class="price">${won(h.price)}원</div>
           <div class="sub">1박</div>
         </div>
+        <button type="button" class="btn-soft" data-edit-hotel="${h.id}" style="min-height:30px;padding:0 8px;font-size:11px;">수정</button>
         <button type="button" class="del-btn" data-del-hotel="${h.id}" aria-label="${esc(h.name)} 삭제">
           <svg class="glyph" style="width:16px;height:16px" aria-hidden="true"><use href="#glyph-trash"></use></svg>
         </button>
@@ -1833,7 +1855,7 @@ function renderPicks() {
 
   hEl.querySelectorAll('[data-pick-hotel]').forEach(row => {
     row.addEventListener('click', e => {
-      if (e.target.closest('[data-del-hotel]') || e.target.closest('[data-add-hotel-plan]')) return;
+      if (e.target.closest('[data-del-hotel]') || e.target.closest('[data-edit-hotel]')) return;
       const id = row.dataset.pickHotel;
       const cur = Array.isArray(sel.hotelIds) ? sel.hotelIds.slice() : [];
       const idx = cur.indexOf(id);
@@ -1843,6 +1865,32 @@ function renderPicks() {
       renderPicks();
       renderSummary();
       renderBudget();
+    });
+  });
+  hEl.querySelectorAll('[data-edit-hotel]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const id = btn.dataset.editHotel;
+      const h = getHotels(trip).find(x => x.id === id);
+      if (!h) return;
+      editingHotelId = id;
+      const totalDays = Math.max(1, (trip.nights || 1) + 1);
+      const selDay = document.getElementById('htStartDay');
+      selDay.innerHTML = Array.from({ length: totalDays }, (_, i) => `<option value="${i + 1}">Day ${i + 1}</option>`).join('');
+      selDay.value = String(Math.max(1, Math.min(totalDays, Number(h.startDay) || 1)));
+      document.getElementById('addHotelTitle').textContent = '숙소 후보 수정';
+      document.getElementById('htPaste').value = '';
+      document.getElementById('htName').value = h.name || '';
+      document.getElementById('htPrice').value = String(h.price || '');
+      document.getElementById('htSite').value = h.site || '아고다';
+      const n = Number(h.nights) || 1;
+      document.getElementById('htNights').value = String(n);
+      document.getElementById('htNotConsecutive').checked = n === 1;
+      document.getElementById('htNights').disabled = n === 1;
+      document.getElementById('htCheckinTime').value = h.checkinTime || '15:00';
+      document.getElementById('htCheckoutTime').value = h.checkoutTime || '11:00';
+      document.getElementById('htNote').value = h.note || '';
+      openSheet('sheetAddHotel');
     });
   });
   hEl.querySelectorAll('[data-del-hotel]').forEach(btn => {
@@ -2042,8 +2090,15 @@ document.getElementById('btnSaveStop').addEventListener('click', () => {
   renderPlan();
 });
 
-// Wire Add Flight (with paste auto-fill + auto-add to itinerary)
-document.getElementById('btnAddFlight').addEventListener('click', () => openSheet('sheetAddFlight'));
+let editingFlightId = null;
+let editingHotelId = null;
+
+// Wire Add Flight (with paste auto-fill + edit support + auto-sync itinerary)
+document.getElementById('btnAddFlight').addEventListener('click', () => {
+  editingFlightId = null;
+  document.getElementById('addFlightTitle').textContent = '항공편 후보 추가';
+  openSheet('sheetAddFlight');
+});
 document.getElementById('btnParseFlight').addEventListener('click', () => {
   const raw = document.getElementById('flPaste').value.trim();
   if (!raw) return;
@@ -2102,17 +2157,26 @@ document.getElementById('btnSaveFlight').addEventListener('click', () => {
   const note = document.getElementById('flNote').value.trim();
   const addToPlan = document.getElementById('flAddToPlan').checked;
   const list = getFlights(trip).slice();
-  const id = 'f_' + Date.now();
-  list.push({ id, airline, site, time, price, note });
+  const id = editingFlightId || ('f_' + Date.now());
+  const item = { id, airline, site, time, price, note };
+  if (editingFlightId) {
+    const idx = list.findIndex(x => x.id === editingFlightId);
+    if (idx >= 0) list[idx] = item;
+    else list.push(item);
+  } else {
+    list.push(item);
+  }
+  editingFlightId = null;
   writeJSON(`tp:flights:${trip.id}`, list);
   const sel = getSelection(trip);
   writeJSON(`tp:sel:${trip.id}`, { ...sel, flightId: id });
   if (addToPlan) {
-    const stops = getStops(trip).slice();
+    const stops = getStops(trip).filter(s => s.flightRef !== id);
     const lastDay = Math.max(1, (trip.nights || 1) + 1);
     const tParts = time.match(/\d{1,2}:\d{2}/g) || [];
     stops.push({
-      id: 'sf_out_' + Date.now(),
+      id: 'sf_out_' + id,
+      flightRef: id,
       day: 1,
       time: tParts[0] || '09:00',
       name: `${airline} (가는 편)`,
@@ -2120,7 +2184,8 @@ document.getElementById('btnSaveFlight').addEventListener('click', () => {
     });
     if (lastDay > 1) {
       stops.push({
-        id: 'sf_ret_' + Date.now(),
+        id: 'sf_ret_' + id,
+        flightRef: id,
         day: lastDay,
         time: tParts[2] || tParts[1] || '18:00',
         name: `${airline} (오는 편)`,
@@ -2174,6 +2239,8 @@ function syncHotelToItinerary(trip, h) {
 }
 
 document.getElementById('btnAddHotel').addEventListener('click', () => {
+  editingHotelId = null;
+  document.getElementById('addHotelTitle').textContent = '숙소 후보 추가';
   const trip = getTrip();
   const totalDays = Math.max(1, (trip.nights || 1) + 1);
   const selDay = document.getElementById('htStartDay');
@@ -2182,6 +2249,8 @@ document.getElementById('btnAddHotel').addEventListener('click', () => {
   document.getElementById('htNights').value = String(Math.max(1, trip.nights || 1));
   document.getElementById('htNotConsecutive').checked = false;
   document.getElementById('htNights').disabled = false;
+  document.getElementById('htCheckinTime').value = '15:00';
+  document.getElementById('htCheckoutTime').value = '11:00';
   openSheet('sheetAddHotel');
 });
 document.getElementById('htNotConsecutive').addEventListener('change', e => {
@@ -2264,9 +2333,16 @@ document.getElementById('btnSaveHotel').addEventListener('click', () => {
   const checkoutTime = document.getElementById('htCheckoutTime').value || '11:00';
   const note = document.getElementById('htNote').value.trim();
   const list = getHotels(trip).slice();
-  const id = 'h_' + Date.now();
+  const id = editingHotelId || ('h_' + Date.now());
   const newHotel = { id, name, site, price, startDay, nights, stayDays, checkinTime, checkoutTime, note };
-  list.push(newHotel);
+  if (editingHotelId) {
+    const idx = list.findIndex(x => x.id === editingHotelId);
+    if (idx >= 0) list[idx] = { ...list[idx], ...newHotel };
+    else list.push(newHotel);
+  } else {
+    list.push(newHotel);
+  }
+  editingHotelId = null;
   writeJSON(`tp:hotels:${trip.id}`, list);
   const sel = getSelection(trip);
   const curIds = Array.isArray(sel.hotelIds) ? sel.hotelIds.slice() : [];
