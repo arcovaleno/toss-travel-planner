@@ -1103,6 +1103,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
         <svg class="glyph" aria-hidden="true"><use href="#glyph-x"></use></svg>
       </button>
     </div>
+    <label class="field-label" for="flPaste">붙여넣기로 한 번에 채우기 (선택)</label>
+    <textarea class="field" id="flPaste" rows="2" style="resize:none;padding:10px 12px;font-size:13px;" placeholder="예: 대한항공 직항 10:50→11:55 · 16:25→19:20 402,700원"></textarea>
+    <button class="btn-soft" id="btnParseFlight" type="button" style="width:100%;margin-top:6px;min-height:38px;font-size:13px;">붙여넣은 내용 자동 채우기</button>
+    <hr style="border:none;border-top:1px solid var(--line);margin:14px 0 8px;">
     <label class="field-label" for="flAirline">항공사 · 편명</label>
     <input class="field" id="flAirline" type="text" placeholder="예: 대한항공 직항">
     <div class="field-grid">
@@ -1126,6 +1130,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     <input class="field" id="flTime" type="text" placeholder="예: 10:50→11:55 · 16:25→19:20">
     <label class="field-label" for="flNote">메모 (카드 조건·수하물 등)</label>
     <input class="field" id="flNote" type="text" placeholder="예: 위탁 수하물 23kg 포함">
+    <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:var(--ink-2);cursor:pointer;">
+      <input type="checkbox" id="flAddToPlan" checked style="width:18px;height:18px;accent-color:var(--primary);">
+      저장할 때 일정(Day 1·마지막 날)에도 자동 추가
+    </label>
     <button class="btn-primary" id="btnSaveFlight" type="button">항공편 저장</button>
   </div>
 </div>
@@ -1459,7 +1467,7 @@ function updateMapToStop(stop) {
   openEl.href = stop.url || 'https://maps.google.com/';
   if (typeof stop.lat === 'number' && typeof stop.lng === 'number') {
     const zoom = Math.round(stop.zoom || 14);
-    const src = `embed/googlemap/${stop.lat.toFixed(6)},${stop.lng.toFixed(6)},${zoom}`;
+    const src = `https://maps.google.com/maps?q=${stop.lat.toFixed(6)},${stop.lng.toFixed(6)}&z=${zoom}&hl=ko&output=embed`;
     if (currentMapSrc !== src) {
       frame.src = src;
       currentMapSrc = src;
@@ -1546,7 +1554,8 @@ function renderFoods(trip) {
   if (!fEl) return;
   const foods = trip.foods || [];
   if (!foods.length) {
-    fEl.innerHTML = `<div class="empty-note">이 여행지의 추천 맛집이 아직 없어요.<br>요약 탭에서 최신화 요청을 보내면 평점 좋은 맛집을 채워 드려요.</div>`;
+    const qFood = encodeURIComponent(`${trip.city || ''} 맛집`);
+    fEl.innerHTML = `<div class="empty-note">이 여행지의 기본 추천 맛집이 아직 없어요.<br>아래 버튼으로 구글 지도에서 바로 찾아보세요.<div style="margin-top:10px;"><a class="btn-soft" href="https://www.google.com/maps/search/?api=1&query=${qFood}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;text-decoration:none;min-height:38px;padding:0 14px;font-size:13px;">구글 지도에서 ${esc(trip.city || '')} 맛집 찾기 ↗</a></div></div>`;
     return;
   }
   fEl.innerHTML = foods.map((f, idx) => `
@@ -1859,8 +1868,32 @@ document.getElementById('btnSaveStop').addEventListener('click', () => {
   renderPlan();
 });
 
-// Wire Add Flight
+// Wire Add Flight (with paste auto-fill + auto-add to itinerary)
 document.getElementById('btnAddFlight').addEventListener('click', () => openSheet('sheetAddFlight'));
+document.getElementById('btnParseFlight').addEventListener('click', () => {
+  const raw = document.getElementById('flPaste').value.trim();
+  if (!raw) return;
+  const priceMatch = raw.match(/([0-9][0-9,]{3,})\s*원?/);
+  if (priceMatch) {
+    const digits = priceMatch[1].replace(/,/g, '');
+    if (Number(digits) >= 10000) document.getElementById('flPrice').value = digits;
+  }
+  const timeMatches = raw.match(/\d{1,2}:\d{2}(?:\s*[→~\-]\s*\d{1,2}:\d{2})?/g);
+  if (timeMatches && timeMatches.length) {
+    document.getElementById('flTime').value = timeMatches.slice(0, 2).join(' · ');
+  }
+  const knownAirlines = ['대한항공','아시아나항공','아시아나','제주항공','진에어','티웨이항공','티웨이','에어부산','에어서울','이스타항공','에어로케이','중국남방항공','중국동방항공','ANA','JAL','피치항공','유나이티드','델타','캐세이퍼시픽'];
+  const hitAirline = knownAirlines.find(a => raw.includes(a));
+  if (hitAirline) {
+    document.getElementById('flAirline').value = raw.includes('직항') ? `${hitAirline} 직항` : hitAirline;
+  } else if (!document.getElementById('flAirline').value.trim()) {
+    const clean = raw.replace(/[0-9,]{4,}\s*원?/g, '').replace(/\d{1,2}:\d{2}/g, '').replace(/[→·•\-]/g, ' ').trim();
+    if (clean) document.getElementById('flAirline').value = clean.slice(0, 24);
+  }
+  const knownSites = ['네이버항공권','스카이스캐너','마이리얼트립','대한항공','트립닷컴'];
+  const hitSite = knownSites.find(s => raw.includes(s));
+  if (hitSite) document.getElementById('flSite').value = hitSite;
+});
 document.getElementById('btnSaveFlight').addEventListener('click', () => {
   const trip = getTrip();
   const airline = document.getElementById('flAirline').value.trim();
@@ -1869,18 +1902,43 @@ document.getElementById('btnSaveFlight').addEventListener('click', () => {
   const site = document.getElementById('flSite').value;
   const time = document.getElementById('flTime').value.trim() || '시간 미입력';
   const note = document.getElementById('flNote').value.trim();
+  const addToPlan = document.getElementById('flAddToPlan').checked;
   const list = getFlights(trip).slice();
   const id = 'f_' + Date.now();
   list.push({ id, airline, site, time, price, note });
   writeJSON(`tp:flights:${trip.id}`, list);
   const sel = getSelection(trip);
   writeJSON(`tp:sel:${trip.id}`, { ...sel, flightId: id });
+  if (addToPlan) {
+    const stops = getStops(trip).slice();
+    const lastDay = Math.max(1, (trip.nights || 1) + 1);
+    const tParts = time.match(/\d{1,2}:\d{2}/g) || [];
+    stops.push({
+      id: 'sf_out_' + Date.now(),
+      day: 1,
+      time: tParts[0] || '09:00',
+      name: `${airline} (가는 편)`,
+      note: `${site} · ${time}${note ? ' · ' + note : ''}`
+    });
+    if (lastDay > 1) {
+      stops.push({
+        id: 'sf_ret_' + Date.now(),
+        day: lastDay,
+        time: tParts[2] || tParts[1] || '18:00',
+        name: `${airline} (오는 편)`,
+        note: `${site} · ${time}${note ? ' · ' + note : ''}`
+      });
+    }
+    writeJSON(`tp:stops:${trip.id}`, stops);
+  }
+  document.getElementById('flPaste').value = '';
   document.getElementById('flAirline').value = '';
   document.getElementById('flPrice').value = '';
   document.getElementById('flTime').value = '';
   document.getElementById('flNote').value = '';
   closeSheet('sheetAddFlight');
   renderPicks();
+  renderPlan();
   renderSummary();
   renderBudget();
 });
