@@ -922,6 +922,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
           </button>
         </div>
         <div class="day-strip" id="dayStrip"></div>
+        <div id="planConflictWarn"></div>
         <div class="list" id="stopList"></div>
       </div>
     </div>
@@ -1604,10 +1605,62 @@ function updateMapToStop(stop) {
   renderDayRouteMap(dayStops, stop);
 }
 
+function toMinutes(hhmm) {
+  const m = String(hhmm || '').match(/(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+function renderPlanWarnings(trip) {
+  const warnEl = document.getElementById('planConflictWarn');
+  if (!warnEl) return;
+  const allStops = getStops(trip);
+  const warnings = [];
+  const days = [...new Set(allStops.map(s => Number(s.day)).filter(Boolean))];
+  days.forEach(d => {
+    const dayStops = allStops.filter(s => Number(s.day) === d);
+    const checkouts = dayStops.filter(s => String(s.name || '').includes('체크아웃'));
+    const returns = dayStops.filter(s => String(s.name || '').includes('오는 편'));
+    checkouts.forEach(co => {
+      returns.forEach(rf => {
+        const coMin = toMinutes(co.time);
+        const rfMin = toMinutes(rf.time);
+        if (coMin === null || rfMin === null) return;
+        if (coMin >= rfMin) {
+          warnings.push({
+            level: 'danger',
+            day: d,
+            text: `Day ${d} 주의: 체크아웃(${co.time})이 복귀 비행기(${rf.time})보다 늦거나 같아요! 체크아웃 시간을 앞당겨 주세요.`
+          });
+        } else if (rfMin - coMin < 90) {
+          warnings.push({
+            level: 'caution',
+            day: d,
+            text: `Day ${d} 참고: 체크아웃(${co.time})과 복귀 비행기(${rf.time}) 간격이 ${rfMin - coMin}분이에요. 공항 이동 시간을 확인해 주세요.`
+          });
+        }
+      });
+    });
+  });
+  if (!warnings.length) {
+    warnEl.innerHTML = '';
+    return;
+  }
+  warnEl.innerHTML = warnings.map(w => `
+    <div style="margin:8px 0;padding:10px 12px;border-radius:12px;font-size:12.5px;line-height:1.45;font-weight:600;
+      background:${w.level === 'danger' ? '#FEF2F2' : '#FFFBEB'};
+      color:${w.level === 'danger' ? '#B91C1C' : '#92400E'};
+      border:1px solid ${w.level === 'danger' ? '#FECACA' : '#FDE68A'};">
+      ${esc(w.text)}
+    </div>
+  `).join('');
+}
+
 function renderPlan() {
   const trip = getTrip();
   const totalDays = (trip.nights || 2) + 1;
   if (activeDay > totalDays) activeDay = 1;
+  renderPlanWarnings(trip);
 
   const dayStrip = document.getElementById('dayStrip');
   let dh = '';
