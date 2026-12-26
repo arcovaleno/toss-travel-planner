@@ -998,23 +998,63 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     <div class="field-grid">
       <div>
         <label class="field-label" for="ntOutFrom">가는 편 출발</label>
-        <input class="field" id="ntOutFrom" type="text" placeholder="예: 인천, 서울, ICN" value="인천">
+        <input class="field" id="ntOutFrom" list="airportList" type="text" placeholder="예: 인천 (ICN)" value="인천 (ICN)">
       </div>
       <div>
         <label class="field-label" for="ntOutTo">가는 편 도착</label>
-        <input class="field" id="ntOutTo" type="text" placeholder="예: 후쿠오카, 벳푸, FUK">
+        <input class="field" id="ntOutTo" list="airportList" type="text" placeholder="예: 후쿠오카 (FUK)">
       </div>
     </div>
     <div class="field-grid">
       <div>
         <label class="field-label" for="ntRetFrom">오는 편 출발</label>
-        <input class="field" id="ntRetFrom" type="text" placeholder="비우면 자동 반전">
+        <input class="field" id="ntRetFrom" list="airportList" type="text" placeholder="비우면 자동 반전">
       </div>
       <div>
         <label class="field-label" for="ntRetTo">오는 편 도착</label>
-        <input class="field" id="ntRetTo" type="text" placeholder="비우면 자동 반전">
+        <input class="field" id="ntRetTo" list="airportList" type="text" placeholder="비우면 자동 반전">
       </div>
     </div>
+    <datalist id="airportList">
+      <option value="인천 (ICN)">
+      <option value="김포 (GMP)">
+      <option value="부산 김해 (PUS)">
+      <option value="제주 (CJU)">
+      <option value="청주 (CJJ)">
+      <option value="대구 (TAE)">
+      <option value="후쿠오카 (FUK)">
+      <option value="오사카 간사이 (KIX)">
+      <option value="도쿄 나리타 (NRT)">
+      <option value="도쿄 하네다 (HND)">
+      <option value="삿포로 신치토세 (CTS)">
+      <option value="오키나와 나하 (OKA)">
+      <option value="나고야 주부 (NGO)">
+      <option value="타이베이 타오위안 (TPE)">
+      <option value="가오슝 (KHH)">
+      <option value="상하이 푸둥 (PVG)">
+      <option value="상하이 훙차오 (SHA)">
+      <option value="다롄 (DLC)">
+      <option value="칭다오 (TAO)">
+      <option value="베이징 서우두 (PEK)">
+      <option value="홍콩 (HKG)">
+      <option value="마카오 (MFM)">
+      <option value="방콕 수완나품 (BKK)">
+      <option value="다낭 (DAD)">
+      <option value="나트랑 (CXR)">
+      <option value="하노이 (HAN)">
+      <option value="싱가포르 (SIN)">
+      <option value="발리 응우라라이 (DPS)">
+      <option value="세부 (CEB)">
+      <option value="괌 (GUM)">
+      <option value="사이판 (SPN)">
+      <option value="하와이 호놀룰루 (HNL)">
+      <option value="파리 샤를드골 (CDG)">
+      <option value="런던 히드로 (LHR)">
+      <option value="로마 피우미치노 (FCO)">
+      <option value="바르셀로나 (BCN)">
+      <option value="뉴욕 JFK (JFK)">
+      <option value="로스앤젤레스 (LAX)">
+    </datalist>
     <label class="field-label" for="ntPeople">인원</label>
     <input class="field" id="ntPeople" type="number" min="1" value="1">
     <button class="btn-primary" id="btnSaveTrip" type="button">여행 만들기</button>
@@ -1198,16 +1238,29 @@ const SEED_TRIPS = [
 
 const won = n => Number(n || 0).toLocaleString('ko-KR');
 
+const __memStore = {};
+function safeGetItem(key) {
+  try {
+    const v = localStorage.getItem(key);
+    if (v !== null) return v;
+  } catch (e) {}
+  return Object.prototype.hasOwnProperty.call(__memStore, key) ? __memStore[key] : null;
+}
+function safeSetItem(key, val) {
+  __memStore[key] = String(val);
+  try { localStorage.setItem(key, String(val)); } catch (e) {}
+}
+
 function readJSON(key, fallback) {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = safeGetItem(key);
     return raw ? JSON.parse(raw) : fallback;
   } catch (e) {
     return fallback;
   }
 }
 function writeJSON(key, val) {
-  try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+  try { safeSetItem(key, JSON.stringify(val)); } catch (e) {}
 }
 
 function getTrips() {
@@ -1237,7 +1290,7 @@ function getChecks(trip) {
   return readJSON(`tp:checks:${trip.id}`, trip.checks || []);
 }
 function isChecked(tripId, chkId) {
-  return localStorage.getItem(`tp:chk:${tripId}:${chkId}`) === '1';
+  return safeGetItem(`tp:chk:${tripId}:${chkId}`) === '1';
 }
 function getSelection(trip) {
   const def = {
