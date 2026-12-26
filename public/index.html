@@ -1189,12 +1189,26 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     </div>
     <div class="field-grid">
       <div>
+        <label class="field-label" for="htStartDay">체크인 날짜</label>
+        <select class="field" id="htStartDay"></select>
+      </div>
+      <div>
         <label class="field-label" for="htNights">숙박 일수(박)</label>
         <input class="field" id="htNights" type="number" min="1" value="1">
       </div>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:var(--quiet);cursor:pointer;">
+      <input type="checkbox" id="htNotConsecutive" style="width:16px;height:16px;accent-color:var(--key);">
+      연박 아님 (1박으로 고정 · 다음 날 체크아웃)
+    </label>
+    <div class="field-grid">
       <div>
-        <label class="field-label" for="htStayDays">머무는 일정 (예: Day 1~2)</label>
-        <input class="field" id="htStayDays" type="text" placeholder="예: Day 1~2">
+        <label class="field-label" for="htCheckinTime">체크인 시간</label>
+        <input class="field" id="htCheckinTime" type="time" value="15:00">
+      </div>
+      <div>
+        <label class="field-label" for="htCheckoutTime">체크아웃 시간</label>
+        <input class="field" id="htCheckoutTime" type="time" value="11:00">
       </div>
     </div>
     <label class="field-label">옵션 빠른 선택 (눌러서 추가)</label>
@@ -1213,7 +1227,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     </details>
     <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:var(--text);cursor:pointer;">
       <input type="checkbox" id="htAddToPlan" checked style="width:18px;height:18px;accent-color:var(--key);">
-      저장할 때 체크인 일정(Day N)에도 자동 추가
+      저장할 때 체크인·체크아웃 일정 자동 반영
     </label>
     <button class="btn-primary" id="btnSaveHotel" type="button">숙소 저장</button>
   </div>
@@ -1810,7 +1824,6 @@ function renderPicks() {
           <div class="price">${won(h.price)}원</div>
           <div class="sub">1박</div>
         </div>
-        <button type="button" class="btn-soft" data-add-hotel-plan="${h.id}" style="min-height:32px;padding:0 8px;font-size:11px;">+ 일정</button>
         <button type="button" class="del-btn" data-del-hotel="${h.id}" aria-label="${esc(h.name)} 삭제">
           <svg class="glyph" style="width:16px;height:16px" aria-hidden="true"><use href="#glyph-trash"></use></svg>
         </button>
@@ -1832,41 +1845,18 @@ function renderPicks() {
       renderBudget();
     });
   });
-  hEl.querySelectorAll('[data-add-hotel-plan]').forEach(btn => {
-    btn.addEventListener('click', e => {
-      e.stopPropagation();
-      const id = btn.dataset.addHotelPlan;
-      const h = getHotels(trip).find(x => x.id === id);
-      if (!h) return;
-      const mDay = String(h.stayDays || '').match(/(\d+)/);
-      const targetDay = mDay ? Math.max(1, Math.min((trip.nights || 1) + 1, Number(mDay[1]))) : activeDay;
-      const stops = getStops(trip).slice();
-      stops.push({
-        id: 'sh_in_' + Date.now(),
-        day: targetDay,
-        time: '15:00',
-        name: `숙소 체크인 · ${h.name}`,
-        note: `${h.site || '직접입력'} · ${h.nights || 1}박${h.note ? ' · ' + h.note : ''}`,
-        lat: h.lat,
-        lng: h.lng,
-        url: h.url
-      });
-      writeJSON(`tp:stops:${trip.id}`, stops);
-      activeDay = targetDay;
-      renderPlan();
-      btn.textContent = `Day ${targetDay} ✓`;
-      setTimeout(() => { btn.textContent = '+ 일정'; }, 1600);
-    });
-  });
   hEl.querySelectorAll('[data-del-hotel]').forEach(btn => {
     btn.addEventListener('click', e => {
       e.stopPropagation();
       const id = btn.dataset.delHotel;
       const next = getHotels(trip).filter(h => h.id !== id);
       writeJSON(`tp:hotels:${trip.id}`, next);
+      const nextStops = getStops(trip).filter(s => s.hotelRef !== id);
+      writeJSON(`tp:stops:${trip.id}`, nextStops);
       const nextIds = (sel.hotelIds || []).filter(x => x !== id);
       writeJSON(`tp:sel:${trip.id}`, { ...sel, hotelIds: nextIds, hotelId: nextIds[0] || '' });
       renderPicks();
+      renderPlan();
       renderSummary();
       renderBudget();
     });
@@ -2151,8 +2141,58 @@ document.getElementById('btnSaveFlight').addEventListener('click', () => {
   renderBudget();
 });
 
-// Wire Add Hotel (quick option chips + optional paste auto-fill)
-document.getElementById('btnAddHotel').addEventListener('click', () => openSheet('sheetAddHotel'));
+// Wire Add Hotel (day selector + consecutive/1-night toggle + check-in/out sync without duplicates)
+function syncHotelToItinerary(trip, h) {
+  const totalDays = Math.max(1, (trip.nights || 1) + 1);
+  const startDay = Math.max(1, Math.min(totalDays, Number(h.startDay) || 1));
+  const nights = Math.max(1, Number(h.nights) || 1);
+  const endDay = Math.min(totalDays, startDay + nights);
+  const stops = getStops(trip).filter(s => s.hotelRef !== h.id);
+  stops.push({
+    id: 'sh_in_' + h.id,
+    hotelRef: h.id,
+    day: startDay,
+    time: h.checkinTime || '15:00',
+    name: `체크인 · ${h.name}`,
+    note: `${h.site || '직접입력'} · ${nights}박${nights > 1 ? ' (연박)' : ''}${h.note ? ' · ' + h.note : ''}`,
+    lat: h.lat,
+    lng: h.lng,
+    url: h.url
+  });
+  stops.push({
+    id: 'sh_out_' + h.id,
+    hotelRef: h.id,
+    day: endDay,
+    time: h.checkoutTime || '11:00',
+    name: `체크아웃 · ${h.name}`,
+    note: `${h.site || '직접입력'} · ${nights}박 완료`,
+    lat: h.lat,
+    lng: h.lng,
+    url: h.url
+  });
+  writeJSON(`tp:stops:${trip.id}`, stops);
+}
+
+document.getElementById('btnAddHotel').addEventListener('click', () => {
+  const trip = getTrip();
+  const totalDays = Math.max(1, (trip.nights || 1) + 1);
+  const selDay = document.getElementById('htStartDay');
+  selDay.innerHTML = Array.from({ length: totalDays }, (_, i) => `<option value="${i + 1}">Day ${i + 1}</option>`).join('');
+  selDay.value = String(Math.min(activeDay, totalDays));
+  document.getElementById('htNights').value = String(Math.max(1, trip.nights || 1));
+  document.getElementById('htNotConsecutive').checked = false;
+  document.getElementById('htNights').disabled = false;
+  openSheet('sheetAddHotel');
+});
+document.getElementById('htNotConsecutive').addEventListener('change', e => {
+  const nEl = document.getElementById('htNights');
+  if (e.target.checked) {
+    nEl.value = '1';
+    nEl.disabled = true;
+  } else {
+    nEl.disabled = false;
+  }
+});
 document.querySelectorAll('[data-ht-chip]').forEach(btn => {
   btn.addEventListener('click', () => {
     const chip = btn.dataset.htChip;
@@ -2214,12 +2254,19 @@ document.getElementById('btnSaveHotel').addEventListener('click', () => {
   const price = Number(document.getElementById('htPrice').value) || 0;
   if (!name || price <= 0) return;
   const site = document.getElementById('htSite').value;
-  const nights = Math.max(1, Number(document.getElementById('htNights').value) || 1);
-  const stayDays = document.getElementById('htStayDays').value.trim();
+  const startDay = Math.max(1, Number(document.getElementById('htStartDay').value) || 1);
+  const notConsec = document.getElementById('htNotConsecutive').checked;
+  const nights = notConsec ? 1 : Math.max(1, Number(document.getElementById('htNights').value) || 1);
+  const totalDays = Math.max(1, (trip.nights || 1) + 1);
+  const endDay = Math.min(totalDays, startDay + nights);
+  const stayDays = `Day ${startDay}~${endDay}`;
+  const checkinTime = document.getElementById('htCheckinTime').value || '15:00';
+  const checkoutTime = document.getElementById('htCheckoutTime').value || '11:00';
   const note = document.getElementById('htNote').value.trim();
   const list = getHotels(trip).slice();
   const id = 'h_' + Date.now();
-  list.push({ id, name, site, price, nights, stayDays, note });
+  const newHotel = { id, name, site, price, startDay, nights, stayDays, checkinTime, checkoutTime, note };
+  list.push(newHotel);
   writeJSON(`tp:hotels:${trip.id}`, list);
   const sel = getSelection(trip);
   const curIds = Array.isArray(sel.hotelIds) ? sel.hotelIds.slice() : [];
@@ -2227,26 +2274,18 @@ document.getElementById('btnSaveHotel').addEventListener('click', () => {
   writeJSON(`tp:sel:${trip.id}`, { ...sel, hotelIds: curIds, hotelId: curIds[0] || '' });
   const addHotelToPlan = document.getElementById('htAddToPlan');
   if (addHotelToPlan && addHotelToPlan.checked) {
-    const mDay = stayDays.match(/(\d+)/);
-    const targetDay = mDay ? Math.max(1, Math.min((trip.nights || 1) + 1, Number(mDay[1]))) : 1;
-    const stops = getStops(trip).slice();
-    stops.push({
-      id: 'sh_in_' + Date.now(),
-      day: targetDay,
-      time: '15:00',
-      name: `숙소 체크인 · ${name}`,
-      note: `${site} · ${nights}박${note ? ' · ' + note : ''}`
-    });
-    writeJSON(`tp:stops:${trip.id}`, stops);
+    syncHotelToItinerary(trip, newHotel);
   }
   document.getElementById('htPaste').value = '';
   document.getElementById('htName').value = '';
   document.getElementById('htPrice').value = '';
   document.getElementById('htNights').value = '1';
-  document.getElementById('htStayDays').value = '';
+  document.getElementById('htNotConsecutive').checked = false;
+  document.getElementById('htNights').disabled = false;
   document.getElementById('htNote').value = '';
   closeSheet('sheetAddHotel');
   renderPicks();
+  renderPlan();
   renderSummary();
   renderBudget();
 });
