@@ -928,7 +928,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
           <svg class="glyph" style="width:16px;height:16px" aria-hidden="true"><use href="#glyph-plus"></use></svg>
           항공편 후보 직접 추가
         </button>
-        <p class="muted-caption">후보를 누르면 요약 탭과 총예산에 바로 반영됩니다. 위 검색 버튼으로 실제 날짜 최저가를 확인한 뒤 직접 추가해 보세요.</p>
+        <p class="muted-caption">후보를 누르면 요약 탭과 총예산에 바로 반영됩니다. 위에서 검색한 뒤 <strong>항공편 내용을 복사해서 아래에 붙여넣기</strong>만 하면 한 번에 입력돼요!</p>
       </div>
 
       <div class="card">
@@ -942,7 +942,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
           <svg class="glyph" style="width:16px;height:16px" aria-hidden="true"><use href="#glyph-plus"></use></svg>
           숙소 후보 직접 추가
         </button>
-        <p class="muted-caption" id="hotelCaveat">실제 날짜 요금·취소 규정·세금 포함 여부는 예약 사이트에서 최종 확인해 주세요.</p>
+        <p class="muted-caption" id="hotelCaveat">위에서 검색한 뒤 <strong>숙소 정보를 복사해서 붙여넣기</strong>만 하면 이름·1박 요금·옵션이 자동 입력돼요. 실제 요금·취소 규정은 예약 사이트에서 확인해 주세요.</p>
       </div>
     </div>
   </section>
@@ -1147,6 +1147,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
         <svg class="glyph" aria-hidden="true"><use href="#glyph-x"></use></svg>
       </button>
     </div>
+    <label class="field-label" for="htPaste">붙여넣기로 한 번에 채우기 (선택)</label>
+    <textarea class="field" id="htPaste" rows="2" style="resize:none;padding:10px 12px;font-size:13px;" placeholder="예: 컴포트 호텔 하카타 · 무료 취소 · 조식 포함 · 189,239원"></textarea>
+    <button class="btn-soft" id="btnParseHotel" type="button" style="width:100%;margin-top:6px;min-height:38px;font-size:13px;">붙여넣은 내용 자동 채우기</button>
+    <hr style="border:none;border-top:1px solid var(--line);margin:14px 0 8px;">
     <label class="field-label" for="htName">숙소명</label>
     <input class="field" id="htName" type="text" placeholder="예: 페어몬트 피스 호텔">
     <div class="field-grid">
@@ -1873,16 +1877,30 @@ document.getElementById('btnAddFlight').addEventListener('click', () => openShee
 document.getElementById('btnParseFlight').addEventListener('click', () => {
   const raw = document.getElementById('flPaste').value.trim();
   if (!raw) return;
-  const priceMatch = raw.match(/([0-9][0-9,]{3,})\s*원?/);
-  if (priceMatch) {
-    const digits = priceMatch[1].replace(/,/g, '');
+  // Price: handles "402,700\n원~" or "402,700원"
+  const priceMatch = raw.match(/([0-9][0-9,]{3,})\s*(?:\n|\r|\s)*원/);
+  const fallbackPrice = raw.match(/([0-9][0-9,]{4,})/);
+  const pm = priceMatch || fallbackPrice;
+  if (pm) {
+    const digits = pm[1].replace(/,/g, '');
     if (Number(digits) >= 10000) document.getElementById('flPrice').value = digits;
   }
-  const timeMatches = raw.match(/\d{1,2}:\d{2}(?:\s*[→~\-]\s*\d{1,2}:\d{2})?/g);
-  if (timeMatches && timeMatches.length) {
-    document.getElementById('flTime').value = timeMatches.slice(0, 2).join(' · ');
+  // Times: handles Naver Flight 4 times (13:10ICN 14:40FUK 08:35FUK 10:10ICN) AND "13:10→14:40 · 08:35→10:10"
+  const pairMatches = raw.match(/\d{1,2}:\d{2}\s*[→~\-]\s*\d{1,2}:\d{2}/g);
+  if (pairMatches && pairMatches.length) {
+    document.getElementById('flTime').value = pairMatches.slice(0, 2).map(s => s.replace(/\s*[→~\-]\s*/, '→')).join(' · ');
+  } else {
+    const singleTimes = raw.match(/\d{1,2}:\d{2}/g) || [];
+    if (singleTimes.length >= 4) {
+      document.getElementById('flTime').value = `${singleTimes[0]}→${singleTimes[1]} · ${singleTimes[2]}→${singleTimes[3]}`;
+    } else if (singleTimes.length >= 2) {
+      document.getElementById('flTime').value = `${singleTimes[0]}→${singleTimes[1]}`;
+    } else if (singleTimes.length === 1) {
+      document.getElementById('flTime').value = singleTimes[0];
+    }
   }
-  const knownAirlines = ['대한항공','아시아나항공','아시아나','제주항공','진에어','티웨이항공','티웨이','에어부산','에어서울','이스타항공','에어로케이','중국남방항공','중국동방항공','ANA','JAL','피치항공','유나이티드','델타','캐세이퍼시픽'];
+  // Airline
+  const knownAirlines = ['대한항공','아시아나항공','아시아나','제주항공','진에어','티웨이항공','티웨이','에어부산','에어서울','이스타항공','트리니티항공','에어로케이','중국남방항공','중국동방항공','ANA','JAL','피치항공','유나이티드','델타','캐세이퍼시픽'];
   const hitAirline = knownAirlines.find(a => raw.includes(a));
   if (hitAirline) {
     document.getElementById('flAirline').value = raw.includes('직항') ? `${hitAirline} 직항` : hitAirline;
@@ -1890,9 +1908,19 @@ document.getElementById('btnParseFlight').addEventListener('click', () => {
     const clean = raw.replace(/[0-9,]{4,}\s*원?/g, '').replace(/\d{1,2}:\d{2}/g, '').replace(/[→·•\-]/g, ' ').trim();
     if (clean) document.getElementById('flAirline').value = clean.slice(0, 24);
   }
+  // Site (default 네이버항공권 when Naver pattern like "성인/" or "원~" appears)
   const knownSites = ['네이버항공권','스카이스캐너','마이리얼트립','대한항공','트립닷컴'];
   const hitSite = knownSites.find(s => raw.includes(s));
-  if (hitSite) document.getElementById('flSite').value = hitSite;
+  if (hitSite && !(hitSite === '대한항공' && (raw.includes('성인/') || raw.includes('특가확인')))) {
+    document.getElementById('flSite').value = hitSite;
+  } else if (raw.includes('성인/') || raw.includes('특가확인')) {
+    document.getElementById('flSite').value = '네이버항공권';
+  }
+  // Card/condition note (e.g. "성인/하나카드(이용실적 충족시)")
+  const condMatch = raw.match(/성인\/([^\n]+)/);
+  if (condMatch) {
+    document.getElementById('flNote').value = condMatch[1].trim();
+  }
 });
 document.getElementById('btnSaveFlight').addEventListener('click', () => {
   const trip = getTrip();
@@ -1943,8 +1971,52 @@ document.getElementById('btnSaveFlight').addEventListener('click', () => {
   renderBudget();
 });
 
-// Wire Add Hotel
+// Wire Add Hotel (with paste auto-fill)
 document.getElementById('btnAddHotel').addEventListener('click', () => openSheet('sheetAddHotel'));
+document.getElementById('btnParseHotel').addEventListener('click', () => {
+  const raw = document.getElementById('htPaste').value.trim();
+  if (!raw) return;
+  const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  // Name: first clean line without price/rating keywords
+  const nameLine = lines.find(l => !/^(\d[\d,]*원|총금액|리뷰|무료\s*취소|조식\s*포함|실버|특별|원래|현재)/.test(l));
+  if (nameLine) {
+    document.getElementById('htName').value = nameLine.split('·')[0].replace(/([0-9][0-9,]{3,})\s*원/g, '').trim().slice(0, 40);
+  }
+  // Price: ignore 총금액 lines when 1-night prices exist; pick lowest >= 20000
+  const nonTotalText = lines.filter(l => !l.includes('총금액')).join(' ');
+  const priceCandidates = [...nonTotalText.matchAll(/([0-9][0-9,]{4,})\s*원/g)]
+    .map(m => Number(m[1].replace(/,/g, '')))
+    .filter(n => n >= 20000 && n <= 5000000);
+  if (priceCandidates.length) {
+    document.getElementById('htPrice').value = String(Math.min(...priceCandidates));
+  } else {
+    const totM = raw.match(/총금액[:\s]*([0-9][0-9,]{4,})\s*원/);
+    const nM = raw.match(/(\d+)\s*박/);
+    if (totM) {
+      const tot = Number(totM[1].replace(/,/g, ''));
+      const nights = nM ? Math.max(1, Number(nM[1])) : 1;
+      document.getElementById('htPrice').value = String(Math.round(tot / nights));
+    }
+  }
+  // Platform
+  if (raw.includes('트립닷컴') || raw.includes('트립코인') || raw.includes('트립엄선')) {
+    document.getElementById('htSite').value = '트립닷컴';
+  } else if (raw.includes('아고다') || raw.toLowerCase().includes('agoda')) {
+    document.getElementById('htSite').value = '아고다';
+  } else if (raw.includes('여기어때')) {
+    document.getElementById('htSite').value = '여기어때';
+  } else if (raw.includes('마이리얼트립')) {
+    document.getElementById('htSite').value = '마이리얼트립';
+  }
+  // Perks & rating note
+  const tags = [];
+  const rateM = raw.match(/\b([6-9]\.\d|10\.0)\b/);
+  if (rateM) tags.push(`${rateM[1]}/10`);
+  if (raw.includes('무료 취소') || raw.includes('무료취소')) tags.push('무료 취소');
+  if (raw.includes('조식 포함') || raw.includes('조식포함')) tags.push('조식 포함');
+  if (raw.includes('온천') || raw.includes('목욕탕')) tags.push('온천·목욕탕');
+  if (tags.length) document.getElementById('htNote').value = tags.join(' · ');
+});
 document.getElementById('btnSaveHotel').addEventListener('click', () => {
   const trip = getTrip();
   const name = document.getElementById('htName').value.trim();
@@ -1958,6 +2030,7 @@ document.getElementById('btnSaveHotel').addEventListener('click', () => {
   writeJSON(`tp:hotels:${trip.id}`, list);
   const sel = getSelection(trip);
   writeJSON(`tp:sel:${trip.id}`, { ...sel, hotelId: id });
+  document.getElementById('htPaste').value = '';
   document.getElementById('htName').value = '';
   document.getElementById('htPrice').value = '';
   document.getElementById('htNote').value = '';
