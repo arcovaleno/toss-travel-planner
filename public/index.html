@@ -522,6 +522,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-size: 13px;
   font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1;
+}
+.glyph {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
 }
 
 /* Map box */
@@ -788,6 +798,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 </style>
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <defs>
+    <symbol id="glyph-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="glyph-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="glyph-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="glyph-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="glyph-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="glyph-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></symbol>
+  </defs>
+</svg>
 <div class="wrap">
   <header class="topbar">
     <div class="brand">
@@ -1191,6 +1211,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
       <textarea class="field" id="htPaste" rows="2" style="resize:none;padding:8px 10px;font-size:12px;margin-top:8px;" placeholder="예: 컴포트 호텔 하카타 · 무료 취소 · 189,239원"></textarea>
       <button class="btn-soft" id="btnParseHotel" type="button" style="width:100%;margin-top:6px;min-height:34px;font-size:12px;">붙여넣은 내용 자동 채우기</button>
     </details>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:var(--text);cursor:pointer;">
+      <input type="checkbox" id="htAddToPlan" checked style="width:18px;height:18px;accent-color:var(--key);">
+      저장할 때 체크인 일정(Day N)에도 자동 추가
+    </label>
     <button class="btn-primary" id="btnSaveHotel" type="button">숙소 저장</button>
   </div>
 </div>
@@ -1786,6 +1810,7 @@ function renderPicks() {
           <div class="price">${won(h.price)}원</div>
           <div class="sub">1박</div>
         </div>
+        <button type="button" class="btn-soft" data-add-hotel-plan="${h.id}" style="min-height:32px;padding:0 8px;font-size:11px;">+ 일정</button>
         <button type="button" class="del-btn" data-del-hotel="${h.id}" aria-label="${esc(h.name)} 삭제">
           <svg class="glyph" style="width:16px;height:16px" aria-hidden="true"><use href="#glyph-trash"></use></svg>
         </button>
@@ -1795,7 +1820,7 @@ function renderPicks() {
 
   hEl.querySelectorAll('[data-pick-hotel]').forEach(row => {
     row.addEventListener('click', e => {
-      if (e.target.closest('[data-del-hotel]')) return;
+      if (e.target.closest('[data-del-hotel]') || e.target.closest('[data-add-hotel-plan]')) return;
       const id = row.dataset.pickHotel;
       const cur = Array.isArray(sel.hotelIds) ? sel.hotelIds.slice() : [];
       const idx = cur.indexOf(id);
@@ -1805,6 +1830,32 @@ function renderPicks() {
       renderPicks();
       renderSummary();
       renderBudget();
+    });
+  });
+  hEl.querySelectorAll('[data-add-hotel-plan]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const id = btn.dataset.addHotelPlan;
+      const h = getHotels(trip).find(x => x.id === id);
+      if (!h) return;
+      const mDay = String(h.stayDays || '').match(/(\d+)/);
+      const targetDay = mDay ? Math.max(1, Math.min((trip.nights || 1) + 1, Number(mDay[1]))) : activeDay;
+      const stops = getStops(trip).slice();
+      stops.push({
+        id: 'sh_in_' + Date.now(),
+        day: targetDay,
+        time: '15:00',
+        name: `숙소 체크인 · ${h.name}`,
+        note: `${h.site || '직접입력'} · ${h.nights || 1}박${h.note ? ' · ' + h.note : ''}`,
+        lat: h.lat,
+        lng: h.lng,
+        url: h.url
+      });
+      writeJSON(`tp:stops:${trip.id}`, stops);
+      activeDay = targetDay;
+      renderPlan();
+      btn.textContent = `Day ${targetDay} ✓`;
+      setTimeout(() => { btn.textContent = '+ 일정'; }, 1600);
     });
   });
   hEl.querySelectorAll('[data-del-hotel]').forEach(btn => {
@@ -2174,6 +2225,20 @@ document.getElementById('btnSaveHotel').addEventListener('click', () => {
   const curIds = Array.isArray(sel.hotelIds) ? sel.hotelIds.slice() : [];
   if (!curIds.includes(id)) curIds.push(id);
   writeJSON(`tp:sel:${trip.id}`, { ...sel, hotelIds: curIds, hotelId: curIds[0] || '' });
+  const addHotelToPlan = document.getElementById('htAddToPlan');
+  if (addHotelToPlan && addHotelToPlan.checked) {
+    const mDay = stayDays.match(/(\d+)/);
+    const targetDay = mDay ? Math.max(1, Math.min((trip.nights || 1) + 1, Number(mDay[1]))) : 1;
+    const stops = getStops(trip).slice();
+    stops.push({
+      id: 'sh_in_' + Date.now(),
+      day: targetDay,
+      time: '15:00',
+      name: `숙소 체크인 · ${name}`,
+      note: `${site} · ${nights}박${note ? ' · ' + note : ''}`
+    });
+    writeJSON(`tp:stops:${trip.id}`, stops);
+  }
   document.getElementById('htPaste').value = '';
   document.getElementById('htName').value = '';
   document.getElementById('htPrice').value = '';
