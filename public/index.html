@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>올인원 여행 플래너</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <style>
 :root {
   --ground: #EEF6FF;
@@ -873,22 +875,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
       <div class="card">
         <div class="sec-head">
           <h2 class="sec-title"><span style="display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#EA580C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg></span>동선 지도</h2>
-          <span class="sec-note" id="mapCoordBadge">Google 지도</span>
+          <span class="sec-note" id="mapCoordBadge">OpenStreetMap</span>
         </div>
-        <div class="map-frame-wrap">
-          <iframe class="map-frame" id="mapFrame" title="선택 장소 지도" loading="lazy" src="about:blank"></iframe>
+        <div class="map-frame-wrap" style="position:relative;background:#E6F4FF;">
+          <div id="leafletMap" style="width:100%;height:100%;min-height:240px;z-index:1;"></div>
         </div>
         <div class="map-info">
           <div style="min-width:0;flex:1;">
             <h3 id="mapPlaceName">장소를 눌러 보세요</h3>
-            <p id="mapPlaceAddr">일정 목록에서 장소를 선택하면 지도 핀이 이동합니다.</p>
+            <p id="mapPlaceAddr">일정 목록에서 장소를 선택하면 지도 핀과 동선 선이 표시됩니다.</p>
           </div>
-          <a class="btn-soft" id="mapOpenLink" href="https://maps.google.com/">
-            지도 열기
+          <a class="btn-soft" id="mapOpenLink" href="https://maps.google.com/" target="_blank" rel="noopener noreferrer">
+            구글 지도
             <svg class="glyph" style="width:16px;height:16px" aria-hidden="true"><use href="#glyph-arrow-right"></use></svg>
           </a>
         </div>
-        <p class="muted-caption">미니앱 화면에서는 실제 지도 핀이 보이며, 두 손가락으로 확대·이동할 수 있어요. 공유 링크나 파일 미리보기에서는 텍스트와 지도 열기 버튼으로 안내됩니다.</p>
+        <p class="muted-caption">핀을 누르거나 두 손가락으로 확대·이동할 수 있어요. <strong>구글 지도</strong> 버튼을 누르면 실제 구글 지도에서 크게 열립니다.</p>
       </div>
 
       <div class="card">
@@ -942,7 +944,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
           <svg class="glyph" style="width:16px;height:16px" aria-hidden="true"><use href="#glyph-plus"></use></svg>
           숙소 후보 직접 추가
         </button>
-        <p class="muted-caption" id="hotelCaveat">위에서 검색한 뒤 <strong>숙소 정보를 복사해서 붙여넣기</strong>만 하면 이름·1박 요금·옵션이 자동 입력돼요. 실제 요금·취소 규정은 예약 사이트에서 확인해 주세요.</p>
+        <p class="muted-caption" id="hotelCaveat">객실 종류가 여러 개일 땐 <strong>숙소명·1박 요금만 입력 + 옵션 칩 탭</strong>이 제일 빨라요. 실제 요금·취소 규정은 예약 사이트에서 최종 확인해 주세요.</p>
       </div>
     </div>
   </section>
@@ -1147,12 +1149,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
         <svg class="glyph" aria-hidden="true"><use href="#glyph-x"></use></svg>
       </button>
     </div>
-    <label class="field-label" for="htPaste">붙여넣기로 한 번에 채우기 (선택)</label>
-    <textarea class="field" id="htPaste" rows="2" style="resize:none;padding:10px 12px;font-size:13px;" placeholder="예: 컴포트 호텔 하카타 · 무료 취소 · 조식 포함 · 189,239원"></textarea>
-    <button class="btn-soft" id="btnParseHotel" type="button" style="width:100%;margin-top:6px;min-height:38px;font-size:13px;">붙여넣은 내용 자동 채우기</button>
-    <hr style="border:none;border-top:1px solid var(--line);margin:14px 0 8px;">
     <label class="field-label" for="htName">숙소명</label>
-    <input class="field" id="htName" type="text" placeholder="예: 페어몬트 피스 호텔">
+    <input class="field" id="htName" type="text" placeholder="예: 컴포트 호텔 하카타">
     <div class="field-grid">
       <div>
         <label class="field-label" for="htPrice">1박 요금(원)</label>
@@ -1169,8 +1167,20 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
         </select>
       </div>
     </div>
+    <label class="field-label">옵션 빠른 선택 (눌러서 추가)</label>
+    <div id="htQuickChips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+      <button type="button" class="btn-soft" data-ht-chip="무료 취소" style="min-height:32px;padding:0 10px;font-size:12px;">무료 취소</button>
+      <button type="button" class="btn-soft" data-ht-chip="조식 포함" style="min-height:32px;padding:0 10px;font-size:12px;">조식 포함</button>
+      <button type="button" class="btn-soft" data-ht-chip="역 도보 5분" style="min-height:32px;padding:0 10px;font-size:12px;">역 도보 5분</button>
+      <button type="button" class="btn-soft" data-ht-chip="온천·목욕탕" style="min-height:32px;padding:0 10px;font-size:12px;">온천·목욕탕</button>
+    </div>
     <label class="field-label" for="htNote">위치·조건 메모</label>
     <input class="field" id="htNote" type="text" placeholder="예: 무료 취소, 지하철역 도보 3분">
+    <details style="margin-top:10px;border:1px solid var(--card-border);border-radius:12px;padding:8px 10px;background:#F8FAFC;">
+      <summary style="font-size:12px;color:var(--quiet);cursor:pointer;font-weight:600;">복붙으로 채우기 (선택 · 여러 방 있으면 직접 입력 추천)</summary>
+      <textarea class="field" id="htPaste" rows="2" style="resize:none;padding:8px 10px;font-size:12px;margin-top:8px;" placeholder="예: 컴포트 호텔 하카타 · 무료 취소 · 189,239원"></textarea>
+      <button class="btn-soft" id="btnParseHotel" type="button" style="width:100%;margin-top:6px;min-height:34px;font-size:12px;">붙여넣은 내용 자동 채우기</button>
+    </details>
     <button class="btn-primary" id="btnSaveHotel" type="button">숙소 저장</button>
   </div>
 </div>
@@ -1451,39 +1461,88 @@ function renderSummary() {
   selEl.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.goto)));
 }
 
+let _lMap = null;
+let _lLayer = null;
+
+function ensureLeafletMap() {
+  const el = document.getElementById('leafletMap');
+  if (!el || typeof L === 'undefined') return null;
+  if (!_lMap) {
+    _lMap = L.map(el, { zoomControl: true, attributionControl: true }).setView([38.92, 121.64], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(_lMap);
+    _lLayer = L.layerGroup().addTo(_lMap);
+  }
+  setTimeout(() => { try { _lMap.invalidateSize(); } catch (e) {} }, 80);
+  return _lMap;
+}
+
+function renderDayRouteMap(stops, focusStop) {
+  const map = ensureLeafletMap();
+  if (!map || !_lLayer) return;
+  _lLayer.clearLayers();
+  const pinned = (stops || []).filter(s => typeof s.lat === 'number' && typeof s.lng === 'number');
+  if (!pinned.length) {
+    if (focusStop && typeof focusStop.lat === 'number' && typeof focusStop.lng === 'number') {
+      map.setView([focusStop.lat, focusStop.lng], Math.round(focusStop.zoom || 14));
+    }
+    return;
+  }
+  const latlngs = pinned.map(s => [s.lat, s.lng]);
+  if (latlngs.length >= 2) {
+    L.polyline(latlngs, { color: '#EA580C', weight: 3, dashArray: '6,6', opacity: 0.85 }).addTo(_lLayer);
+  }
+  pinned.forEach((s, i) => {
+    const isSel = focusStop && focusStop.id === s.id;
+    const icon = L.divIcon({
+      className: '',
+      html: `<div style="width:${isSel ? 30 : 24}px;height:${isSel ? 30 : 24}px;border-radius:999px;background:${isSel ? '#C2410C' : '#0EA5E9'};color:#fff;font-weight:800;font-size:${isSel ? 13 : 11}px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.28);">${i + 1}</div>`,
+      iconSize: [isSel ? 30 : 24, isSel ? 30 : 24],
+      iconAnchor: [isSel ? 15 : 12, isSel ? 15 : 12]
+    });
+    const m = L.marker([s.lat, s.lng], { icon }).addTo(_lLayer);
+    m.bindPopup(`<strong>${i + 1}. ${esc(s.name)}</strong>${s.time ? `<br>${esc(s.time)}` : ''}`);
+    if (isSel) {
+      setTimeout(() => { try { m.openPopup(); } catch (e) {} }, 120);
+    }
+  });
+  if (focusStop && typeof focusStop.lat === 'number' && typeof focusStop.lng === 'number') {
+    map.setView([focusStop.lat, focusStop.lng], Math.max(13, Math.round(focusStop.zoom || 14)));
+  } else if (latlngs.length >= 2) {
+    map.fitBounds(L.latLngBounds(latlngs), { padding: [28, 28] });
+  } else {
+    map.setView(latlngs[0], 14);
+  }
+}
+
 function updateMapToStop(stop) {
-  const frame = document.getElementById('mapFrame');
   const nameEl = document.getElementById('mapPlaceName');
   const addrEl = document.getElementById('mapPlaceAddr');
   const openEl = document.getElementById('mapOpenLink');
+  const trip = getTrip();
+  const dayStops = getStops(trip).filter(s => Number(s.day) === activeDay).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
   if (!stop) {
     nameEl.textContent = '등록된 장소가 없어요';
     addrEl.textContent = '일정 추가 버튼으로 코스를 넣어 보세요.';
     openEl.href = 'https://maps.google.com/';
-    if (currentMapSrc !== 'about:blank') {
-      frame.src = 'about:blank';
-      currentMapSrc = 'about:blank';
-    }
+    document.getElementById('mapCoordBadge').textContent = 'OpenStreetMap';
+    renderDayRouteMap(dayStops, null);
     return;
   }
   nameEl.textContent = stop.name;
   addrEl.textContent = stop.note || '';
-  openEl.href = stop.url || 'https://maps.google.com/';
   if (typeof stop.lat === 'number' && typeof stop.lng === 'number') {
-    const zoom = Math.round(stop.zoom || 14);
-    const src = `https://maps.google.com/maps?q=${stop.lat.toFixed(6)},${stop.lng.toFixed(6)}&z=${zoom}&hl=ko&output=embed`;
-    if (currentMapSrc !== src) {
-      frame.src = src;
-      currentMapSrc = src;
-    }
+    openEl.href = stop.url || `https://www.google.com/maps/search/?api=1&query=${stop.lat.toFixed(6)},${stop.lng.toFixed(6)}`;
     document.getElementById('mapCoordBadge').textContent = `${stop.lat.toFixed(3)}, ${stop.lng.toFixed(3)}`;
+    currentMapSrc = `${stop.lat.toFixed(6)},${stop.lng.toFixed(6)}`;
   } else {
+    openEl.href = stop.url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stop.name || trip.city || '')}`;
     document.getElementById('mapCoordBadge').textContent = '좌표 미등록';
-    if (currentMapSrc !== 'about:blank') {
-      frame.src = 'about:blank';
-      currentMapSrc = 'about:blank';
-    }
+    currentMapSrc = '';
   }
+  renderDayRouteMap(dayStops, stop);
 }
 
 function renderPlan() {
@@ -1971,8 +2030,19 @@ document.getElementById('btnSaveFlight').addEventListener('click', () => {
   renderBudget();
 });
 
-// Wire Add Hotel (with paste auto-fill)
+// Wire Add Hotel (quick option chips + optional paste auto-fill)
 document.getElementById('btnAddHotel').addEventListener('click', () => openSheet('sheetAddHotel'));
+document.querySelectorAll('[data-ht-chip]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const chip = btn.dataset.htChip;
+    const input = document.getElementById('htNote');
+    const cur = input.value.split('·').map(s => s.trim()).filter(Boolean);
+    if (!cur.includes(chip)) {
+      cur.push(chip);
+      input.value = cur.join(' · ');
+    }
+  });
+});
 document.getElementById('btnParseHotel').addEventListener('click', () => {
   const raw = document.getElementById('htPaste').value.trim();
   if (!raw) return;
