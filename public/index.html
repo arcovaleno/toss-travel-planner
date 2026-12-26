@@ -4,8 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>올인원 여행 플래너</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <style>
 :root {
   --ground: #EEF6FF;
@@ -894,23 +892,23 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     <div class="grid-2">
       <div class="card">
         <div class="sec-head">
-          <h2 class="sec-title"><span style="display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#EA580C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg></span>동선 지도</h2>
-          <span class="sec-note" id="mapCoordBadge">OpenStreetMap</span>
+          <h2 class="sec-title"><span style="display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#EA580C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg></span>선택 장소 & 구글 지도</h2>
+          <span class="sec-note" id="mapCoordBadge">Google 지도 연동</span>
         </div>
-        <div class="map-frame-wrap" style="position:relative;background:#E6F4FF;">
-          <div id="leafletMap" style="width:100%;height:100%;min-height:240px;z-index:1;"></div>
-        </div>
-        <div class="map-info">
-          <div style="min-width:0;flex:1;">
-            <h3 id="mapPlaceName">장소를 눌러 보세요</h3>
-            <p id="mapPlaceAddr">일정 목록에서 장소를 선택하면 지도 핀과 동선 선이 표시됩니다.</p>
+        <div style="padding:12px 14px;border-radius:14px;background:#F4F8FD;border:1px solid var(--card-border);">
+          <div style="font-size:15px;font-weight:700;color:var(--text);" id="mapPlaceName">일정에서 장소를 눌러 보세요</div>
+          <div style="font-size:12.5px;color:var(--quiet);margin-top:4px;line-height:1.45;" id="mapPlaceAddr">장소를 누르면 바로 구글 지도에서 크게 열 수 있어요.</div>
+          <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+            <a class="btn-soft" id="mapOpenLink" href="https://maps.google.com/" target="_blank" rel="noopener noreferrer" style="flex:1;min-width:140px;background:#FFFFFF;border:1px solid var(--card-border);">
+              선택 장소 지도 열기
+              <svg class="glyph" style="width:15px;height:15px" aria-hidden="true"><use href="#glyph-arrow-right"></use></svg>
+            </a>
+            <a class="btn-soft" id="mapDaySearchLink" href="https://maps.google.com/" target="_blank" rel="noopener noreferrer" style="flex:1;min-width:140px;background:#FFFFFF;border:1px solid var(--card-border);">
+              주변 지도 검색
+              <svg class="glyph" style="width:15px;height:15px" aria-hidden="true"><use href="#glyph-search"></use></svg>
+            </a>
           </div>
-          <a class="btn-soft" id="mapOpenLink" href="https://maps.google.com/" target="_blank" rel="noopener noreferrer">
-            구글 지도
-            <svg class="glyph" style="width:16px;height:16px" aria-hidden="true"><use href="#glyph-arrow-right"></use></svg>
-          </a>
         </div>
-        <p class="muted-caption">핀을 누르거나 두 손가락으로 확대·이동할 수 있어요. <strong>구글 지도</strong> 버튼을 누르면 실제 구글 지도에서 크게 열립니다.</p>
       </div>
 
       <div class="card">
@@ -930,10 +928,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     <div class="card">
       <div class="sec-head">
         <h2 class="sec-title"><span style="display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#E11D48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/></svg></span>주변 맛집 찾기</h2>
-        <span class="sec-note" id="foodNote">Google 지도 평점 기준</span>
+        <button class="btn-soft" id="btnAddFood" type="button" style="min-height:34px;padding:0 10px;font-size:12px;">
+          <svg class="glyph" style="width:14px;height:14px" aria-hidden="true"><use href="#glyph-plus"></use></svg>
+          맛집 추가
+        </button>
       </div>
       <div class="list" id="foodList"></div>
-      <p class="muted-caption">맛집을 누르면 위 지도 핀이 바로 이동하고, 오른쪽 버튼으로 현재 선택된 Day 일정에 추가할 수 있어요.</p>
+      <div id="foodSearchWrap" style="margin-top:10px;"></div>
+      <p class="muted-caption">구글 지도에서 마음에 드는 곳을 찾아 <strong>+ 맛집 추가</strong>로 직접 담아 두면, 오른쪽 <strong>+ Day</strong> 버튼으로 일정에 바로 넣을 수 있어요.</p>
     </div>
   </section>
 
@@ -1087,6 +1089,33 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     <label class="field-label" for="ntPeople">인원</label>
     <input class="field" id="ntPeople" type="number" min="1" value="1">
     <button class="btn-primary" id="btnSaveTrip" type="button">여행 만들기</button>
+  </div>
+</div>
+
+<!-- Sheet: Add Food -->
+<div class="sheet-backdrop" id="sheetAddFood" role="dialog" aria-modal="true" aria-labelledby="addFoodTitle">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="addFoodTitle">가고 싶은 맛집 추가</h2>
+      <button class="del-btn" type="button" data-close="sheetAddFood" aria-label="닫기">
+        <svg class="glyph" aria-hidden="true"><use href="#glyph-x"></use></svg>
+      </button>
+    </div>
+    <label class="field-label" for="fdName">맛집 이름</label>
+    <input class="field" id="fdName" type="text" placeholder="예: 이치란 본점">
+    <div class="field-grid">
+      <div>
+        <label class="field-label" for="fdTag">메뉴·분류</label>
+        <input class="field" id="fdTag" type="text" placeholder="예: 라멘, 해산물">
+      </div>
+      <div>
+        <label class="field-label" for="fdTime">예상 시간</label>
+        <input class="field" id="fdTime" type="time" value="12:30">
+      </div>
+    </div>
+    <label class="field-label" for="fdNote">메모 (위치·웨이팅 등)</label>
+    <input class="field" id="fdNote" type="text" placeholder="예: 웨이팅 약 20분, 현금 준비">
+    <button class="btn-primary" id="btnSaveFood" type="button">맛집 저장</button>
   </div>
 </div>
 
@@ -1521,88 +1550,37 @@ function renderSummary() {
   selEl.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.goto)));
 }
 
-let _lMap = null;
-let _lLayer = null;
-
-function ensureLeafletMap() {
-  const el = document.getElementById('leafletMap');
-  if (!el || typeof L === 'undefined') return null;
-  if (!_lMap) {
-    _lMap = L.map(el, { zoomControl: true, attributionControl: true }).setView([38.92, 121.64], 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap'
-    }).addTo(_lMap);
-    _lLayer = L.layerGroup().addTo(_lMap);
-  }
-  setTimeout(() => { try { _lMap.invalidateSize(); } catch (e) {} }, 80);
-  return _lMap;
-}
-
-function renderDayRouteMap(stops, focusStop) {
-  const map = ensureLeafletMap();
-  if (!map || !_lLayer) return;
-  _lLayer.clearLayers();
-  const pinned = (stops || []).filter(s => typeof s.lat === 'number' && typeof s.lng === 'number');
-  if (!pinned.length) {
-    if (focusStop && typeof focusStop.lat === 'number' && typeof focusStop.lng === 'number') {
-      map.setView([focusStop.lat, focusStop.lng], Math.round(focusStop.zoom || 14));
-    }
-    return;
-  }
-  const latlngs = pinned.map(s => [s.lat, s.lng]);
-  if (latlngs.length >= 2) {
-    L.polyline(latlngs, { color: '#EA580C', weight: 3, dashArray: '6,6', opacity: 0.85 }).addTo(_lLayer);
-  }
-  pinned.forEach((s, i) => {
-    const isSel = focusStop && focusStop.id === s.id;
-    const icon = L.divIcon({
-      className: '',
-      html: `<div style="width:${isSel ? 30 : 24}px;height:${isSel ? 30 : 24}px;border-radius:999px;background:${isSel ? '#C2410C' : '#0EA5E9'};color:#fff;font-weight:800;font-size:${isSel ? 13 : 11}px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.28);">${i + 1}</div>`,
-      iconSize: [isSel ? 30 : 24, isSel ? 30 : 24],
-      iconAnchor: [isSel ? 15 : 12, isSel ? 15 : 12]
-    });
-    const m = L.marker([s.lat, s.lng], { icon }).addTo(_lLayer);
-    m.bindPopup(`<strong>${i + 1}. ${esc(s.name)}</strong>${s.time ? `<br>${esc(s.time)}` : ''}`);
-    if (isSel) {
-      setTimeout(() => { try { m.openPopup(); } catch (e) {} }, 120);
-    }
-  });
-  if (focusStop && typeof focusStop.lat === 'number' && typeof focusStop.lng === 'number') {
-    map.setView([focusStop.lat, focusStop.lng], Math.max(13, Math.round(focusStop.zoom || 14)));
-  } else if (latlngs.length >= 2) {
-    map.fitBounds(L.latLngBounds(latlngs), { padding: [28, 28] });
-  } else {
-    map.setView(latlngs[0], 14);
-  }
+function getFoods(trip) {
+  return readJSON(`tp:foods:${trip.id}`, trip.foods || []);
 }
 
 function updateMapToStop(stop) {
   const nameEl = document.getElementById('mapPlaceName');
   const addrEl = document.getElementById('mapPlaceAddr');
   const openEl = document.getElementById('mapOpenLink');
+  const dayEl = document.getElementById('mapDaySearchLink');
   const trip = getTrip();
-  const dayStops = getStops(trip).filter(s => Number(s.day) === activeDay).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  if (dayEl) {
+    dayEl.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(trip.city || '')}`;
+  }
   if (!stop) {
     nameEl.textContent = '등록된 장소가 없어요';
     addrEl.textContent = '일정 추가 버튼으로 코스를 넣어 보세요.';
-    openEl.href = 'https://maps.google.com/';
-    document.getElementById('mapCoordBadge').textContent = 'OpenStreetMap';
-    renderDayRouteMap(dayStops, null);
+    openEl.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(trip.city || '')}`;
+    document.getElementById('mapCoordBadge').textContent = 'Google 지도 연동';
     return;
   }
   nameEl.textContent = stop.name;
-  addrEl.textContent = stop.note || '';
+  addrEl.textContent = stop.note || '선택한 장소를 구글 지도에서 바로 확인해 보세요.';
   if (typeof stop.lat === 'number' && typeof stop.lng === 'number') {
     openEl.href = stop.url || `https://www.google.com/maps/search/?api=1&query=${stop.lat.toFixed(6)},${stop.lng.toFixed(6)}`;
     document.getElementById('mapCoordBadge').textContent = `${stop.lat.toFixed(3)}, ${stop.lng.toFixed(3)}`;
     currentMapSrc = `${stop.lat.toFixed(6)},${stop.lng.toFixed(6)}`;
   } else {
-    openEl.href = stop.url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stop.name || trip.city || '')}`;
-    document.getElementById('mapCoordBadge').textContent = '좌표 미등록';
+    openEl.href = stop.url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${trip.city || ''} ${stop.name || ''}`.trim())}`;
+    document.getElementById('mapCoordBadge').textContent = 'Google 지도 검색';
     currentMapSrc = '';
   }
-  renderDayRouteMap(dayStops, stop);
 }
 
 function toMinutes(hhmm) {
@@ -1726,32 +1704,41 @@ function renderPlan() {
 
 function renderFoods(trip) {
   const fEl = document.getElementById('foodList');
+  const searchWrap = document.getElementById('foodSearchWrap');
   if (!fEl) return;
-  const foods = trip.foods || [];
+  const qFood = encodeURIComponent(`${trip.city || ''} 맛집`);
+  if (searchWrap) {
+    searchWrap.innerHTML = `<a class="btn-soft" href="https://www.google.com/maps/search/?api=1&query=${qFood}" target="_blank" rel="noopener noreferrer" style="width:100%;">구글 지도에서 ${esc(trip.city || '')} 맛집 찾기 ↗</a>`;
+  }
+  const foods = getFoods(trip);
   if (!foods.length) {
-    const qFood = encodeURIComponent(`${trip.city || ''} 맛집`);
-    fEl.innerHTML = `<div class="empty-note">아래 버튼으로 구글 지도에서 <strong>${esc(trip.city || '')}</strong> 주변 맛집을 바로 찾아보세요.<div style="margin-top:10px;"><a class="btn-soft" href="https://www.google.com/maps/search/?api=1&query=${qFood}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;text-decoration:none;min-height:38px;padding:0 14px;font-size:13px;">구글 지도에서 ${esc(trip.city || '')} 맛집 찾기 ↗</a></div></div>`;
+    fEl.innerHTML = `<div class="empty-note">아직 담아 둔 맛집이 없어요.<br>아래 버튼으로 구글 지도에서 찾아본 뒤 <strong>+ 맛집 추가</strong>로 담아 보세요.</div>`;
     return;
   }
   fEl.innerHTML = foods.map((f, idx) => `
-    <div class="row" style="padding-right:10px;" data-food-idx="${idx}" role="button" tabindex="0">
-      <div class="row-main">
-        <div class="row-title">${esc(f.name)}</div>
-        <div class="sub">★ ${esc(f.rating)} · ${esc(f.tag)} · ${esc(f.note || '')}</div>
+    <div class="row" style="padding-right:6px;" data-food-idx="${idx}" role="button" tabindex="0">
+      <div class="row-main" style="white-space:normal;word-break:keep-all;">
+        <div class="row-title" style="white-space:normal;">${esc(f.name)}</div>
+        <div class="sub" style="white-space:normal;">${f.rating ? `★ ${esc(f.rating)} · ` : ''}${esc(f.tag || '맛집')}${f.note ? ` · ${esc(f.note)}` : ''}</div>
       </div>
-      <button type="button" class="btn-soft" style="min-height:36px;padding:0 11px;font-size:12px;flex-shrink:0;" data-add-food="${idx}">
-        + Day ${activeDay}
-      </button>
+      <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+        <button type="button" class="btn-soft" style="min-height:32px;padding:0 9px;font-size:11px;" data-add-food="${idx}">
+          + Day ${activeDay}
+        </button>
+        <button type="button" class="del-btn" data-del-food="${idx}" aria-label="${esc(f.name)} 삭제">
+          <svg class="glyph" style="width:15px;height:15px" aria-hidden="true"><use href="#glyph-trash"></use></svg>
+        </button>
+      </div>
     </div>
   `).join('');
 
   fEl.querySelectorAll('[data-food-idx]').forEach(row => {
     row.addEventListener('click', e => {
-      if (e.target.closest('[data-add-food]')) return;
+      if (e.target.closest('[data-add-food]') || e.target.closest('[data-del-food]')) return;
       const food = foods[Number(row.dataset.foodIdx)];
       fEl.querySelectorAll('.row').forEach(r => r.classList.remove('selected'));
       row.classList.add('selected');
-      updateMapToStop({ name: food.name, note: `★ ${food.rating} · ${food.tag} · ${food.note}`, lat: food.lat, lng: food.lng, zoom: food.zoom || 15, url: food.url });
+      updateMapToStop({ name: food.name, note: `${food.tag || '맛집'}${food.note ? ' · ' + food.note : ''}`, lat: food.lat, lng: food.lng, url: food.url });
     });
   });
 
@@ -1765,14 +1752,23 @@ function renderFoods(trip) {
         day: activeDay,
         time: food.time || '12:30',
         name: food.name,
-        note: `★ ${food.rating} · ${food.tag} · ${food.note}`,
+        note: `${food.tag || '맛집'}${food.note ? ' · ' + food.note : ''}`,
         lat: food.lat,
         lng: food.lng,
-        zoom: food.zoom || 15,
         url: food.url
       });
       writeJSON(`tp:stops:${trip.id}`, list);
       renderPlan();
+    });
+  });
+
+  fEl.querySelectorAll('[data-del-food]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const idx = Number(btn.dataset.delFood);
+      const next = getFoods(trip).filter((_, i) => i !== idx);
+      writeJSON(`tp:foods:${trip.id}`, next);
+      renderFoods(trip);
     });
   });
 }
@@ -2145,6 +2141,25 @@ document.getElementById('btnSaveStop').addEventListener('click', () => {
 
 let editingFlightId = null;
 let editingHotelId = null;
+
+// Wire Add Food
+document.getElementById('btnAddFood').addEventListener('click', () => openSheet('sheetAddFood'));
+document.getElementById('btnSaveFood').addEventListener('click', () => {
+  const trip = getTrip();
+  const name = document.getElementById('fdName').value.trim();
+  if (!name) return;
+  const tag = document.getElementById('fdTag').value.trim() || '맛집';
+  const time = document.getElementById('fdTime').value || '12:30';
+  const note = document.getElementById('fdNote').value.trim();
+  const list = getFoods(trip).slice();
+  list.push({ id: 'fd_' + Date.now(), name, tag, time, note });
+  writeJSON(`tp:foods:${trip.id}`, list);
+  document.getElementById('fdName').value = '';
+  document.getElementById('fdTag').value = '';
+  document.getElementById('fdNote').value = '';
+  closeSheet('sheetAddFood');
+  renderFoods(trip);
+});
 
 // Wire Add Flight (with paste auto-fill + edit support + auto-sync itinerary)
 document.getElementById('btnAddFlight').addEventListener('click', () => {
