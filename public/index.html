@@ -923,7 +923,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
           <span class="sec-note" id="flightNote">왕복 1인 기준</span>
         </div>
         <div class="list" id="flightList"></div>
-        <p class="muted-caption">후보를 누르면 요약 탭과 총예산에 바로 반영됩니다. (가격·좌석은 2026-12-26 조회 기준 참고가이며 변동될 수 있어요.)</p>
+        <div id="flightSearchLinks" style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;"></div>
+        <button class="btn-soft" id="btnAddFlight" type="button" style="width:100%;margin-top:8px;">
+          <svg class="glyph" style="width:16px;height:16px" aria-hidden="true"><use href="#glyph-plus"></use></svg>
+          항공편 후보 직접 추가
+        </button>
+        <p class="muted-caption">후보를 누르면 요약 탭과 총예산에 바로 반영됩니다. 위 검색 버튼으로 실제 날짜 최저가를 확인한 뒤 직접 추가해 보세요.</p>
       </div>
 
       <div class="card">
@@ -932,7 +937,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
           <span class="sec-note" id="hotelNote">1박 참고가</span>
         </div>
         <div class="list" id="hotelList"></div>
-        <button class="btn-soft" id="btnAddHotel" type="button" style="width:100%;margin-top:12px;">
+        <div id="hotelSearchLinks" style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;"></div>
+        <button class="btn-soft" id="btnAddHotel" type="button" style="width:100%;margin-top:8px;">
           <svg class="glyph" style="width:16px;height:16px" aria-hidden="true"><use href="#glyph-plus"></use></svg>
           숙소 후보 직접 추가
         </button>
@@ -1085,6 +1091,42 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     <label class="field-label" for="stNote">메모 (주소·예약·이동 팁)</label>
     <input class="field" id="stNote" type="text" placeholder="예: 워크인 가능, 호텔에서 택시 15분">
     <button class="btn-primary" id="btnSaveStop" type="button">일정 저장</button>
+  </div>
+</div>
+
+<!-- Sheet: Add Flight -->
+<div class="sheet-backdrop" id="sheetAddFlight" role="dialog" aria-modal="true" aria-labelledby="addFlightTitle">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="addFlightTitle">항공편 후보 추가</h2>
+      <button class="del-btn" type="button" data-close="sheetAddFlight" aria-label="닫기">
+        <svg class="glyph" aria-hidden="true"><use href="#glyph-x"></use></svg>
+      </button>
+    </div>
+    <label class="field-label" for="flAirline">항공사 · 편명</label>
+    <input class="field" id="flAirline" type="text" placeholder="예: 대한항공 직항">
+    <div class="field-grid">
+      <div>
+        <label class="field-label" for="flSite">예약처</label>
+        <select class="field" id="flSite">
+          <option value="네이버항공권">네이버항공권</option>
+          <option value="스카이스캐너">스카이스캐너</option>
+          <option value="마이리얼트립">마이리얼트립</option>
+          <option value="대한항공">대한항공</option>
+          <option value="트립닷컴">트립닷컴</option>
+          <option value="직접 입력">직접 입력</option>
+        </select>
+      </div>
+      <div>
+        <label class="field-label" for="flPrice">왕복 1인 가격(원)</label>
+        <input class="field" id="flPrice" type="number" min="0" placeholder="320000">
+      </div>
+    </div>
+    <label class="field-label" for="flTime">출발·복귀 시간</label>
+    <input class="field" id="flTime" type="text" placeholder="예: 10:50→11:55 · 16:25→19:20">
+    <label class="field-label" for="flNote">메모 (카드 조건·수하물 등)</label>
+    <input class="field" id="flNote" type="text" placeholder="예: 위탁 수하물 23kg 포함">
+    <button class="btn-primary" id="btnSaveFlight" type="button">항공편 저장</button>
   </div>
 </div>
 
@@ -1280,6 +1322,9 @@ function getTrip() {
 function getStops(trip) {
   return readJSON(`tp:stops:${trip.id}`, trip.stops || []);
 }
+function getFlights(trip) {
+  return readJSON(`tp:flights:${trip.id}`, trip.flights || []);
+}
 function getHotels(trip) {
   return readJSON(`tp:hotels:${trip.id}`, trip.hotels || []);
 }
@@ -1293,8 +1338,9 @@ function isChecked(tripId, chkId) {
   return safeGetItem(`tp:chk:${tripId}:${chkId}`) === '1';
 }
 function getSelection(trip) {
+  const fls = getFlights(trip);
   const def = {
-    flightId: (trip.flights && trip.flights[0]) ? trip.flights[0].id : '',
+    flightId: fls[0] ? fls[0].id : '',
     hotelId: (getHotels(trip)[0]) ? getHotels(trip)[0].id : '',
     status: trip.status || 'planning'
   };
@@ -1314,7 +1360,7 @@ function dDayText(dateStr) {
 
 function calcTotals(trip) {
   const sel = getSelection(trip);
-  const flight = (trip.flights || []).find(f => f.id === sel.flightId) || null;
+  const flight = getFlights(trip).find(f => f.id === sel.flightId) || null;
   const hotels = getHotels(trip);
   const hotel = hotels.find(h => h.id === sel.hotelId) || null;
   const local = getBudgetItems(trip);
@@ -1547,11 +1593,18 @@ function renderFoods(trip) {
   });
 }
 
+function extractIata(text) {
+  const m = String(text || '').match(/\(([A-Z]{3})\)/);
+  if (m) return m[1];
+  const m2 = String(text || '').toUpperCase().match(/\b([A-Z]{3})\b/);
+  return m2 ? m2[1] : '';
+}
+
 function renderPicks() {
   const trip = getTrip();
   const sel = getSelection(trip);
   const fEl = document.getElementById('flightList');
-  const flights = trip.flights || [];
+  const flights = getFlights(trip);
   fEl.innerHTML = flights.length ? flights.map(f => `
     <button type="button" class="row ${f.id === sel.flightId ? 'selected' : ''}" data-pick-flight="${f.id}">
       <div class="row-main">
@@ -1561,7 +1614,37 @@ function renderPicks() {
       </div>
       <div class="row-right"><div class="price">${won(f.price)}원</div></div>
     </button>
-  `).join('') : `<div class="empty-note">아직 비교된 항공편이 없어요.<br>요약 탭에서 최신화 요청을 보내 보세요.</div>`;
+  `).join('') : `<div class="empty-note">아직 비교된 항공편이 없어요.<br>아래 버튼으로 검색하거나 직접 추가해 보세요.</div>`;
+
+  const fLinksEl = document.getElementById('flightSearchLinks');
+  if (fLinksEl) {
+    const depDate = (trip.start || '').replace(/-/g, '');
+    const retDate = (trip.end || '').replace(/-/g, '');
+    const depCode = extractIata(trip.outFrom) || (String(trip.route || '').match(/([A-Z]{3})/) || [])[1] || 'ICN';
+    const arrCodes = String(trip.route || '').match(/[A-Z]{3}/g) || [];
+    const arrCode = extractIata(trip.outTo) || (arrCodes[1] || '');
+    const naverUrl = (arrCode && depDate && retDate)
+      ? `https://flight.naver.com/flights/international/${depCode}-${arrCode}-${depDate}/${arrCode}-${depCode}-${retDate}?adult=${trip.people || 1}&fareType=Y`
+      : 'https://flight.naver.com/';
+    const skyUrl = (arrCode && trip.start && trip.end)
+      ? `https://www.skyscanner.co.kr/transport/flights/${depCode.toLowerCase()}/${arrCode.toLowerCase()}/${trip.start.slice(2).replace(/-/g,'')}/${trip.end.slice(2).replace(/-/g,'')}/`
+      : 'https://www.skyscanner.co.kr/';
+    fLinksEl.innerHTML = `
+      <a class="btn-soft" href="${naverUrl}" target="_blank" rel="noopener noreferrer" style="flex:1;min-width:130px;text-decoration:none;">네이버항공권 검색 ↗</a>
+      <a class="btn-soft" href="${skyUrl}" target="_blank" rel="noopener noreferrer" style="flex:1;min-width:130px;text-decoration:none;">스카이스캐너 검색 ↗</a>
+    `;
+  }
+
+  const hLinksEl = document.getElementById('hotelSearchLinks');
+  if (hLinksEl) {
+    const q = encodeURIComponent(trip.city || '');
+    const agodaUrl = `https://www.agoda.com/ko-kr/search?text=${q}&checkIn=${encodeURIComponent(trip.start || '')}&checkOut=${encodeURIComponent(trip.end || '')}&adults=${trip.people || 1}`;
+    const tripUrl = `https://kr.trip.com/hotels/list?keyword=${q}&checkin=${encodeURIComponent(trip.start || '')}&checkout=${encodeURIComponent(trip.end || '')}`;
+    hLinksEl.innerHTML = `
+      <a class="btn-soft" href="${agodaUrl}" target="_blank" rel="noopener noreferrer" style="flex:1;min-width:130px;text-decoration:none;">아고다 숙소 검색 ↗</a>
+      <a class="btn-soft" href="${tripUrl}" target="_blank" rel="noopener noreferrer" style="flex:1;min-width:130px;text-decoration:none;">트립닷컴 숙소 검색 ↗</a>
+    `;
+  }
 
   fEl.querySelectorAll('[data-pick-flight]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -1774,6 +1857,32 @@ document.getElementById('btnSaveStop').addEventListener('click', () => {
   document.getElementById('stNote').value = '';
   closeSheet('sheetAddStop');
   renderPlan();
+});
+
+// Wire Add Flight
+document.getElementById('btnAddFlight').addEventListener('click', () => openSheet('sheetAddFlight'));
+document.getElementById('btnSaveFlight').addEventListener('click', () => {
+  const trip = getTrip();
+  const airline = document.getElementById('flAirline').value.trim();
+  const price = Number(document.getElementById('flPrice').value) || 0;
+  if (!airline || price <= 0) return;
+  const site = document.getElementById('flSite').value;
+  const time = document.getElementById('flTime').value.trim() || '시간 미입력';
+  const note = document.getElementById('flNote').value.trim();
+  const list = getFlights(trip).slice();
+  const id = 'f_' + Date.now();
+  list.push({ id, airline, site, time, price, note });
+  writeJSON(`tp:flights:${trip.id}`, list);
+  const sel = getSelection(trip);
+  writeJSON(`tp:sel:${trip.id}`, { ...sel, flightId: id });
+  document.getElementById('flAirline').value = '';
+  document.getElementById('flPrice').value = '';
+  document.getElementById('flTime').value = '';
+  document.getElementById('flNote').value = '';
+  closeSheet('sheetAddFlight');
+  renderPicks();
+  renderSummary();
+  renderBudget();
 });
 
 // Wire Add Hotel
